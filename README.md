@@ -5,154 +5,129 @@
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 
-[English README](README_EN.md) | 繁體中文
+**English** | [繁體中文](README_ZH-TW.md) | [简体中文](README_ZH-CN.md)
 
-**DA-UI** 是一款以純 Go 語言撰寫、免常駐本機客戶端的自架 **Discord Rich Presence 雲端動態牆管理平台**。透過 Discord 官方 Social SDK Headless Sessions（規則 A）與 Embedded Activities（規則 B），讓邀請制小群組用戶無需開著電腦，即可在網頁或 Discord 內嵌遙控器上自由切換個人活動狀態。
-
----
-
-## 核心特色
-
-* **免本機 IPC、24/7 雲端自動保活**：使用 Discord 官方 OAuth2 Headless Sessions API，關閉電腦與瀏覽器後狀態仍持續在線，內建 **±15% 心跳隨機抖動** 與 **HTTP 429 `Retry-After` 自動退避**。
-* **多實例預設檔**：每位用戶配發 **4 組獨立預設檔**（支援最多同時推播 2 個並附帶風險警告），各自擁有獨立工作階段、計時器與圖文設定。
-* **極致活動卡片客製化**：
-  * 大封面圖 ＋ 右下角圓形小頭像（支援上傳 PNG / JPG / WebP 自動剝離 EXIF 轉標準 PNG，或使用個人圖庫與外部 HTTPS 網址）。
-  * 雙底部導航按鈕（`buttons`）與 4 處點擊連結（`details_url`、`state_url`、`large_url`、`small_url`）。
-  * 經過時間、倒數計時器（`timestamps.end`）、自訂開始時間、隊伍人數（`party.size`）與成員欄優先顯示欄位（`status_display_type`）。
-* **方案 B：Discord 內嵌活動免密遙控器**：可在 Discord 語音房或私訊中直接開啟 `/activity` 面板切換狀態；採用官方 `@discord/embedded-app-sdk` 免密識別已綁定用戶，**絕不在 iframe 內提供密碼框，並嚴格封鎖管理員大後臺**。
-* **自動化與外部聯動**：內建多時區 **時段自動排程** 與 **個人 Webhook API Key**，支援透過 iOS 捷徑、OBS 或 Home Assistant 一鍵切換狀態。
-* **嚴謹的隔離與安全架構**：
-  * 獨立主金鑰（`DAUI_MASTER_KEY` / `master.key`）搭配 **AES-256-GCM** 加密所有 OAuth2 Token 與 2FA 密鑰，與 SQLite（WAL 模式）實體分離。
-  * 隱藏大後臺路徑、管理員 **TOTP 2FA**、操作稽核日誌、`token_version` 即時憑證撤銷、串流防溢出與固定容量限流器。
-  * 管理員可針對個別一般用戶開關 **「展示源碼」** 與 **「純手動 JSON 配置」** 權限，同時確保 `root_config.json` 與根目錄偽裝門戶頁（`/`）完全隔離。
-* **零外部 CDN、三語介面**：原生前端與打包版 Discord SDK 全由本機提供，支援 **繁體中文／简体中文／English**。
+**DA-UI** is a self-hosted, pure-Go **cloud Discord Rich Presence management platform** with zero local desktop IPC required. Built on Discord's official Social SDK Headless Sessions (Rule A) and Embedded Activities (Rule B), it enables invite-only users to keep custom Discord activities online 24/7 via a web panel or directly inside Discord.
 
 ---
 
-## Discord 授權權限透明說明
+## Project Notice & Maintenance Status
 
-因 Discord Social SDK 規定，使用無頭動態推播必須申請 `openid sdk.social_layer_presence` 權限範圍，Discord 授權畫面會一併列出「好友列表／遊戲邀請」等較廣泛的說明文字。
+> [!IMPORTANT]
+> * **Original Development Language**: This project (including source code comments, default UI strings, and development context) was originally developed based on **Traditional Chinese**. If English-speaking or other non-Chinese developers find it difficult to read comments or work with the codebase, please feel free to use AI tools for translation and assistance.
+> * **About the Author & No-Maintenance Policy**: The author does not know English or software development, and all development work in this repository was **completed entirely by AI (such as Google AI models)**. Therefore, this project is **effectively unmaintained and will not receive updates**, and **cannot accept any issue changes, feature requests, or code reviews**. You may still try submitting an issue, but it will most likely receive no response. If you need any modifications, fixes, or further development, please **fork this repository directly** and handle it in your own fork.
 
-本專案採 **AGPL-3.0 完全開源**，以下明確列出 DA-UI 後端（`internal/services/discord.go`）**實際且唯一呼叫** 的 5 個 Discord API 端點：
+---
 
-| Discord API 端點 | 用途說明 |
+## Key Features
+
+* **Zero Local IPC, 24/7 Cloud Keepalive**: Powered by Discord Headless Sessions API with **±15% randomized heartbeat jitter** and automatic **HTTP 429 `Retry-After` backoff**.
+* **Multi-Instance Presets**: Each user gets **4 independent preset slots** (up to 2 concurrent active sessions with built-in conflict warnings), each maintaining its own Discord session token, timer, and assets.
+* **Full Rich Presence Customization**:
+  * Large cover image + circular small badge image (upload PNG/JPG/WebP with automatic EXIF stripping & PNG transcoding, reusable personal image library, or external HTTPS URLs).
+  * Up to 2 bottom navigation buttons (`buttons`) and 4 clickable URLs (`details_url`, `state_url`, `large_url`, `small_url`).
+  * Elapsed timer, countdown timer (`timestamps.end`), custom start timestamp, party size (`party.size`), and member-list display preference (`status_display_type`).
+* **Rule B — Passwordless Discord Activity Remote**: Launch `/activity` inside Discord voice channels or DMs to switch presets on the fly. Authenticates bound users via the bundled `@discord/embedded-app-sdk` with **no password forms inside iframes and strict Admin Console isolation**.
+* **Automation**: Timezone-aware **scheduled presence switching** and **personal Webhook API Keys** for Apple Shortcuts, OBS, or Home Assistant.
+* **Defense-in-Depth Security**:
+  * Independent master encryption key (`DAUI_MASTER_KEY` / `master.key`) using **AES-256-GCM**, isolated from SQLite (WAL mode).
+  * Hidden Admin Console path, Admin **TOTP 2FA**, security audit logs, immediate `token_version` session revocation, streaming body size limits, and bounded-memory rate limiting.
+  * Per-user Admin toggles for **Read-Only JSON Source View** and **Manual Raw JSON Mode**, while keeping `root_config.json` and the root disguise portal (`/`) strictly isolated.
+* **Zero External CDNs & Trilingual UI**: Self-contained frontend and bundled Discord SDK supporting **English / 繁體中文 / 简体中文**.
+
+---
+
+## Discord OAuth2 Permission Transparency
+
+Discord's Social SDK requires the `openid sdk.social_layer_presence` scope for Headless Sessions, which causes Discord's consent dialog to display broad wording (such as friends list or game invites).
+
+DA-UI is fully open source under **AGPL-3.0**. Below is the **complete and exclusive list** of Discord API endpoints invoked by `internal/services/discord.go`:
+
+| Discord API Endpoint | Purpose |
 | :--- | :--- |
-| `POST /api/oauth2/token` | OAuth2 授權碼換取憑證與到期自動續期 |
-| `POST /api/oauth2/token/revoke` | 用戶點擊「解除綁定」或遭刪除時即時註銷憑證 |
-| `GET /api/v10/users/@me` | 讀取用戶 ID、用戶名與頭像以顯示綁定狀態 |
-| `POST /api/v10/users/@me/headless-sessions` | 建立與定時保活自訂活動狀態卡片 |
-| `POST /api/v10/users/@me/headless-sessions/delete` | 停止推播或切換平台時清除遠端狀態 |
+| `POST /api/oauth2/token` | Exchange authorization code and refresh expiring tokens |
+| `POST /api/oauth2/token/revoke` | Revoke tokens immediately upon unbinding or account deletion |
+| `GET /api/v10/users/@me` | Fetch Discord user ID, username, and avatar for account binding |
+| `POST /api/v10/users/@me/headless-sessions` | Create and keep alive custom Rich Presence cards |
+| `POST /api/v10/users/@me/headless-sessions/delete` | Clear remote presence when stopping or recreating sessions |
 
-DA-UI **絕不會** 讀取、儲存或發送任何好友名單、私人訊息、伺服器聊天內容或遊戲邀請。
+DA-UI **never** reads, stores, or interacts with your friends list, DMs, servers, or invites.
 
 ---
 
-## 快速部署
+## Quick Deployment
 
-### 方式一：一鍵互動安裝（推薦）
+### Option 1: One-Click Interactive Installer (Recommended)
 
-全程三語互動引導，自動安裝 Docker、設定反代模式、生成 `.env` 與 256-bit `DAUI_MASTER_KEY`，無須手動編輯設定檔：
+Interactive trilingual setup that installs Docker, detects port 443, generates `.env` and a 256-bit `DAUI_MASTER_KEY`, and registers the global `da-ui` CLI:
 
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
 ```
 
-安裝完成後，隨時在終端機輸入 `da-ui` 即可開啟互動管理選單（檢視狀態、即時日誌、熱備份與還原、緊急重置密碼與關閉 2FA、一鍵無損升級）。
+Run `da-ui` anytime to manage containers, inspect logs, create/restore SQLite hot backups, emergency-reset admin credentials/2FA, or run safe in-place upgrades.
 
-### 方式二：手動 Docker Compose 部署
+### Option 2: Manual Docker Compose
 
-1. 複製專案並由範本建立 `.env`：
 ```bash
 git clone https://github.com/sudo-brew-tea/DA-UI.git /opt/da-ui
 cd /opt/da-ui
 cp .env.example .env && chmod 600 .env
-```
-
-
-2. 編輯 `.env` 填入 `DAUI_DOMAIN` 與隨機 64 字元 Hex 的 `DAUI_MASTER_KEY`（可用 `openssl rand -hex 32` 產生）。
-3. 準備資料目錄並指派非 root 容器權限（UID `10001`）：
-```bash
+# Edit .env: set DAUI_DOMAIN and DAUI_MASTER_KEY (openssl rand -hex 32)
 mkdir -p data uploads portal caddy_data caddy_config
 chown -R 10001:10001 data uploads portal
 
-```
-
-
-4. 選擇反代模式啟動：
-* **內建 Caddy 自動簽發 HTTPS（佔用 80 / 443）**：
-```bash
+# Mode A: Built-in Caddy Auto HTTPS (ports 80 & 443)
 docker compose up -d --build
 
-```
-
-
-* **對接外部 Nginx / Traefik（僅綁定本機埠 `127.0.0.1:20960`）**：
-```bash
+# Mode B: Behind existing Nginx / Traefik (binds 127.0.0.1:20960)
 docker compose -f docker-compose.proxy.yml up -d --build
-
 ```
 
+---
 
-外部 Nginx 只需將 `proxy_pass http://127.0.0.1:20960;` 並帶入 `X-Forwarded-Proto $scheme;` 與 `X-Real-IP $remote_addr;` 即可。
+## Discord Developer Portal Setup
+
+1. Create an application at the [Discord Developer Portal](https://discord.com/developers/applications).
+2. **Unlock Social SDK (Rule A)**: Open `Games → Social SDK` and submit the instant-access form.
+3. **Configure OAuth2 (Rule A)**: Open `OAuth2`, keep **Public Client OFF**, add `https://<your-domain>/app/callback` to **Redirects**, and copy **Client ID** & **Client Secret**.
+4. **Set Entrypoint (Rule A)**: Open `General Information` → **Connection Entrypoint URL** → `https://<your-domain>/app`.
+5. **Enable Embedded Activity Remote (Rule B, Optional)**:
+* Under `Activities → URL Mappings`, map `/` to `<your-domain>/activity` (no `https://`).
+* Under `Activities → Settings`, toggle **Enable Activities** ON.
 
 
+6. Sign in to the DA-UI Admin Console → **Discord Rule A / B**, enter your credentials, enable desired rules, and save.
 
 ---
 
-## Discord Developer Portal 設定步驟
+## Webhook API
 
-1. 前往 [Discord Developer Portal](https://discord.com/developers/applications) 建立新應用程式（名稱即為卡片所屬 App 名稱）。
-2. **解鎖 Social SDK（規則 A 必填）**：左側進入 `Games → Social SDK`，填寫即時自助表單送出解鎖。
-3. **設定 OAuth2（規則 A 必填）**：
-* 進入 `OAuth2`，確認 **Public Client** 為**關閉**狀態。
-* 在 **Redirects** 新增 `https://<你的網域>/app/callback`。
-* 複製 **Client ID** 與 **Client Secret**。
-
-
-4. **設定公開入口（規則 A 必填）**：進入 `General Information` 捲到最底部，於 **Connection Entrypoint URL** 填入 `https://<你的網域>/app` 並存檔。
-5. **啟用內嵌活動遙控（規則 B 選填）**：
-* 左側進入 `Activities → URL Mappings`，將根對應 `/` 指向 `<你的網域>/activity`（不含 `https://`）。
-* 進入 `Activities → Settings` 開啟 **Enable Activities**。
-
-
-6. 登入 DA-UI 管理員大後臺 → **Discord 規則 A / B** 分頁，貼上 Client ID 與 Client Secret 並勾選啟用即可開始使用。
-
----
-
-## Webhook 自動化 API
-
-於用戶小後臺產生個人 API Key 後，即可由 iOS 捷徑、OBS 或任何腳本發送 `POST` 請求：
+Generate a personal API key in your User Panel and trigger updates from Apple Shortcuts, OBS, or scripts:
 
 ```bash
 curl -X POST "https://da.example.com/webhook/v1/trigger" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: daui_xxxxxxxxxxxxxxxx" \
-  -d '{
-    "action": "start_exclusive",
-    "slot": 1,
-    "display_title": "Coding Go",
-    "details": "Building DA-UI v0.6.0",
-    "platform": "desktop"
-  }'
+  -d '{"action":"start_exclusive","slot":1,"details":"Triggered via Webhook"}'
 ```
 
-支援的 `action`：`start_exclusive`（停止其他並啟動指定預設檔）、`start`、`push`、`update`、`stop`、`stop_all`。
+Supported `action` values: `start_exclusive`, `start`, `push`, `update`, `stop`, `stop_all`.
 
 ---
 
-## 免責聲明與合規條款
+## Disclaimer & Compliance
 
-* **非官方專案聲明**：DA-UI 為獨立開源社群專案，與 **Discord Inc.** 沒有任何官方合作、授權、背書或隸屬關係；「Discord」名稱與相關商標均屬 Discord Inc. 所有。
-* **合規使用責任**：本專案僅提供透過 Discord 官方 API 進行自架管理之技術工具，所有部署者與使用者皆須自行遵守所在地法律法規以及 Discord 官方相關條款，請於使用前詳閱並遵守：
-  * [Discord 服務條款 (Terms of Service)](https://discord.com/terms)
-  * [Discord 社群準則 (Community Guidelines)](https://discord.com/guidelines)
-  * [Discord 開發者服務條款 (Developer Terms of Service)](https://discord.com/developers/docs/policies-and-agreements/developer-terms-of-service)
-  * [Discord 開發者政策 (Developer Policy)](https://discord.com/developers/docs/policies-and-agreements/developer-policy)
-* **風險與責任自負**：本軟體依 AGPL-3.0 條款以「現狀（AS IS）」提供，不附帶任何明示或默示保證。因設定不當、濫用 API 頻率限制、遺失加密主金鑰（`DAUI_MASTER_KEY` / `master.key`）或違反第三方平台條款所致之帳號限制、資料遺失或其他損失，均由部署者與使用者自行承擔，專案作者與貢獻者概不負責。
+* **Unofficial Project**: DA-UI is an independent open-source project and is **not** affiliated with, endorsed by, sponsored by, or officially connected to **Discord Inc.** "Discord" and all related trademarks belong to Discord Inc.
+* **Terms & Policy Compliance**: DA-UI is a self-hosted technical utility built on official Discord APIs. Operators and end users are solely responsible for complying with applicable local laws and all Discord policies. Please review and adhere to:
+  * [Discord Terms of Service](https://discord.com/terms)
+  * [Discord Community Guidelines](https://discord.com/guidelines)
+  * [Discord Developer Terms of Service](https://discord.com/developers/docs/policies-and-agreements/developer-terms-of-service)
+  * [Discord Developer Policy](https://discord.com/developers/docs/policies-and-agreements/developer-policy)
+* **Use at Your Own Risk**: This software is provided **"AS IS"** under AGPL-3.0 without warranty of any kind. The authors and contributors assume no liability for any account restrictions, API rate-limit issues, data loss (including loss of `DAUI_MASTER_KEY` / `master.key`), or damages arising from deployment or misuse.
 
 ---
 
-## 授權條款
+## License
 
-本專案採用 **GNU Affero General Public License v3.0 (AGPL-3.0)** 授權，詳見 [LICENSE](LICENSE)。任何對本專案進行修改並透過網路對外提供服務的衍生版本，均須遵循 AGPL-3.0 條款公開原始碼。
-
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for full terms.
