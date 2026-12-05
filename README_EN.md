@@ -108,6 +108,18 @@ Supported `action` values: `start_exclusive`, `start`, `push`, `update`, `stop`,
 
 ---
 
+## Disclaimer & Compliance
+
+* **Unofficial Project**: DA-UI is an independent open-source project and is **not** affiliated with, endorsed by, sponsored by, or officially connected to **Discord Inc.** "Discord" and all related trademarks belong to Discord Inc.
+* **Terms & Policy Compliance**: DA-UI is a self-hosted technical utility built on official Discord APIs. Operators and end users are solely responsible for complying with applicable local laws and all Discord policies. Please review and adhere to:
+  * [Discord Terms of Service](https://discord.com/terms)
+  * [Discord Community Guidelines](https://discord.com/guidelines)
+  * [Discord Developer Terms of Service](https://discord.com/developers/docs/policies-and-agreements/developer-terms-of-service)
+  * [Discord Developer Policy](https://discord.com/developers/docs/policies-and-agreements/developer-policy)
+* **Use at Your Own Risk**: This software is provided **"AS IS"** under AGPL-3.0 without warranty of any kind. The authors and contributors assume no liability for any account restrictions, API rate-limit issues, data loss (including loss of `DAUI_MASTER_KEY` / `master.key`), or damages arising from deployment or misuse.
+
+---
+
 ## License
 
 Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for full terms.

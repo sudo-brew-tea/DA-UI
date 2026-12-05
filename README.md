@@ -49,7 +49,7 @@ DA-UI **絕不會** 讀取、儲存或發送任何好友名單、私人訊息、
 
 ## 快速部署
 
-### 方式一：一鍵互動安裝（推薦，仿 3x-ui 體驗）
+### 方式一：一鍵互動安裝（推薦）
 
 全程三語互動引導，自動安裝 Docker、設定反代模式、生成 `.env` 與 256-bit `DAUI_MASTER_KEY`，無須手動編輯設定檔：
 
@@ -137,6 +137,18 @@ curl -X POST "https://da.example.com/webhook/v1/trigger" \
 ```
 
 支援的 `action`：`start_exclusive`（停止其他並啟動指定預設檔）、`start`、`push`、`update`、`stop`、`stop_all`。
+
+---
+
+## 免責聲明與合規條款
+
+* **非官方專案聲明**：DA-UI 為獨立開源社群專案，與 **Discord Inc.** 沒有任何官方合作、授權、背書或隸屬關係；「Discord」名稱與相關商標均屬 Discord Inc. 所有。
+* **合規使用責任**：本專案僅提供透過 Discord 官方 API 進行自架管理之技術工具，所有部署者與使用者皆須自行遵守所在地法律法規以及 Discord 官方相關條款，請於使用前詳閱並遵守：
+  * [Discord 服務條款 (Terms of Service)](https://discord.com/terms)
+  * [Discord 社群準則 (Community Guidelines)](https://discord.com/guidelines)
+  * [Discord 開發者服務條款 (Developer Terms of Service)](https://discord.com/developers/docs/policies-and-agreements/developer-terms-of-service)
+  * [Discord 開發者政策 (Developer Policy)](https://discord.com/developers/docs/policies-and-agreements/developer-policy)
+* **風險與責任自負**：本軟體依 AGPL-3.0 條款以「現狀（AS IS）」提供，不附帶任何明示或默示保證。因設定不當、濫用 API 頻率限制、遺失加密主金鑰（`DAUI_MASTER_KEY` / `master.key`）或違反第三方平台條款所致之帳號限制、資料遺失或其他損失，均由部署者與使用者自行承擔，專案作者與貢獻者概不負責。
 
 ---
 
