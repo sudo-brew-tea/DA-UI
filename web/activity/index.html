@@ -1,0 +1,122 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DA-UI Activity Remote</title>
+  <link rel="stylesheet" href="./shared/style.css">
+</head>
+<body>
+<div class="wrap mid" style="padding-top:14px">
+  <div class="topbar">
+    <div class="brand">
+      <span data-i18n="act_title">DA-UI 內嵌遙控器</span>
+      <span id="actUserBadge" class="badge hidden"></span>
+      <span id="actActiveBadge" class="badge live hidden">0/2</span>
+    </div>
+    <div class="topbar-right">
+      <div id="langMount"></div>
+    </div>
+  </div>
+
+  <!-- 狀態視圖：載入中 / 未綁定 / 停用 / 非 Discord 環境 -->
+  <div id="stateCard" class="card">
+    <h3 id="stateTitle" data-i18n="act_connecting">正在透過 Discord SDK 進行免密身分驗證...</h3>
+    <p class="muted" id="stateDesc"></p>
+    <div id="unboundUrlBox" class="sec-box hidden">
+      <code id="unboundUrlVal"></code>
+      <button class="sec sm" style="margin-left:8px" onclick="DAUI.copyText(document.getElementById('unboundUrlVal').textContent, this)" data-i18n="copy">複製</button>
+    </div>
+  </div>
+
+  <!-- 已驗證本人遙控介面 -->
+  <div id="remoteBox" class="hidden">
+    <div class="warn-box" data-i18n="multi_warn">風險警告：同時推播兩個可能會出錯。</div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <h3 style="margin:0" data-i18n="act_switch_title">切換預設檔（關閉本活動視窗後，背景推播仍會持續保活）</h3>
+        <button class="danger sm hidden" id="actStopAll" onclick="ActApp.stopAll()" data-i18n="btn_stop_all">一鍵停止全部推播</button>
+      </div>
+      <div class="slot-tabs" id="actSlotTabs"></div>
+
+      <div class="sec-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div>
+            <strong id="actSlotHead">預設檔 #1</strong>
+            <span id="actSlotLive" class="badge live hidden">LIVE</span>
+            <span id="actSlotManualBadge" class="badge warn hidden">Manual JSON</span>
+            <div class="muted" id="actSlotInfo" style="margin-top:4px"></div>
+          </div>
+          <div class="row-actions">
+            <button class="ok hidden" id="actBtnStart" onclick="ActApp.startSlot()" data-i18n="btn_start">開始推播</button>
+            <button class="sec hidden" id="actBtnSync" onclick="ActApp.syncSlot()" data-i18n="btn_sync">立即同步</button>
+            <button class="sec hidden" id="actBtnRecreate" onclick="ActApp.recreateSlot()" data-i18n="btn_recreate">重建會話</button>
+            <button class="danger hidden" id="actBtnStop" onclick="ActApp.stopSlot()" data-i18n="btn_stop">停止推播</button>
+          </div>
+        </div>
+        <div id="actMsg" class="msg"></div>
+
+        <div class="preview-card">
+          <div class="thumb-wrap">
+            <img id="apvLarge" class="thumb hidden" alt="large">
+            <div id="apvLargeEmpty" class="thumb empty">PNG</div>
+            <img id="apvSmall" class="small-thumb hidden" alt="small">
+          </div>
+          <div style="flex:1;min-width:0">
+            <div class="preview-meta" id="apvMeta"></div>
+            <div class="preview-title" id="apvTitle"></div>
+            <div class="preview-sub" id="apvDetails"></div>
+            <div class="preview-sub" id="apvState"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="actManualWarn" class="warn-box hidden" data-i18n="act_manual_warn">注意：此預設檔目前為【純手動 JSON 模式】，在此遙控器表單所做的修改不會覆蓋手動 JSON，請至網頁小後臺編輯原始 JSON。</div>
+
+      <div id="actForm" class="sec-box">
+        <h4 data-i18n="act_quick_edit_title">快速微調目前預設檔</h4>
+        <div class="grid">
+          <div><label data-i18n="sub_lbl_title">主標題（必填）</label><input id="afTitle" type="text" maxlength="128" oninput="ActApp.renderPreview()"></div>
+          <div>
+            <label data-i18n="sub_lbl_type">活動類型</label>
+            <select id="afType" onchange="ActApp.renderPreview()">
+              <option value="0" data-i18n="type_0">正在玩</option>
+              <option value="2" data-i18n="type_2">正在聽</option>
+              <option value="3" data-i18n="type_3">正在看</option>
+              <option value="5" data-i18n="type_5">正在競爭</option>
+            </select>
+          </div>
+          <div>
+            <label data-i18n="sub_lbl_platform">顯示平台</label>
+            <select id="afPlatform" onchange="ActApp.renderPreview()">
+              <option value="desktop">desktop</option>
+              <option value="ps5">ps5</option>
+              <option value="xbox">xbox</option>
+              <option value="ios">ios</option>
+              <option value="android">android</option>
+              <option value="ps4">ps4</option>
+              <option value="samsung">samsung</option>
+            </select>
+          </div>
+          <div><label data-i18n="sub_lbl_details">第一行副標 (Details)</label><input id="afDetails" type="text" maxlength="128" oninput="ActApp.renderPreview()"></div>
+          <div><label data-i18n="sub_lbl_state">第二行副標 (State)</label><input id="afState" type="text" maxlength="128" oninput="ActApp.renderPreview()"></div>
+          <div><label data-i18n="sub_lbl_btn1_label">按鈕 1 文字</label><input id="afB1L" type="text" maxlength="32"></div>
+          <div><label data-i18n="sub_lbl_btn1_url">按鈕 1 網址</label><input id="afB1U" type="text" maxlength="256" placeholder="https://..."></div>
+          <div><label data-i18n="sub_lbl_btn2_label">按鈕 2 文字</label><input id="afB2L" type="text" maxlength="32"></div>
+          <div><label data-i18n="sub_lbl_btn2_url">按鈕 2 網址</label><input id="afB2U" type="text" maxlength="256" placeholder="https://..."></div>
+        </div>
+        <div class="row-actions" style="margin-top:14px">
+          <button class="ok" onclick="ActApp.saveSlot()" data-i18n="btn_save_slot">儲存並同步</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="./shared/common.js"></script>
+<script src="./discord-sdk.min.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

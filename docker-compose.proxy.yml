@@ -1,0 +1,25 @@
+# 適用於 80/443 已被 Nginx、Traefik 或其他服務佔用的主機（不啟動內建 Caddy）
+# 啟動指令：docker compose -f docker-compose.proxy.yml up -d --build
+
+services:
+  da-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: da-ui:0.6.0
+    container_name: da-ui
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DAUI_LISTEN_HOST: "0.0.0.0"
+      DAUI_LISTEN_PORT: "${DAUI_LISTEN_PORT:-20960}"
+    ports:
+      - "${DAUI_BIND_HOST:-127.0.0.1}:${DAUI_BIND_PORT:-20960}:${DAUI_LISTEN_PORT:-20960}"
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+      - ./portal:/app/portal
+    security_opt:
+      - no-new-privileges:true
+

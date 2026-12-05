@@ -1,0 +1,214 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DA-UI Admin Console</title>
+  <link rel="stylesheet" href="/static/shared/style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <span data-i18n="admin_title">DA-UI 管理員大後臺</span>
+      <span id="verBadge" class="badge">v0.6.0</span>
+    </div>
+    <div class="topbar-right">
+      <div id="langMount"></div>
+      <button id="logoutBtn" class="sec hidden" onclick="AdminApp.logout()" data-i18n="logout">登出</button>
+    </div>
+  </div>
+
+  <div id="loginBox" class="card" style="max-width:440px;margin:40px auto">
+    <h2 data-i18n="admin_login">管理員登入</h2>
+    <div id="loginMsg" class="msg"></div>
+    <form onsubmit="event.preventDefault(); AdminApp.login();">
+      <label data-i18n="username">帳號</label>
+      <input id="lUser" type="text" autocomplete="username" required>
+      <label data-i18n="password">密碼</label>
+      <input id="lPass" type="password" autocomplete="current-password" required>
+      <div id="lTotpWrap" class="hidden">
+        <label data-i18n="totp_code">兩步驟驗證碼 (6 位數 2FA)</label>
+        <input id="lTotp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      </div>
+      <div style="margin-top:14px">
+        <button type="submit" data-i18n="login">登入</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="panelBox" class="hidden">
+    <div class="tabs">
+      <button class="tab active" onclick="AdminApp.switchTab('overview', this)" data-i18n="tab_overview">系統總覽與備份</button>
+      <button class="tab" onclick="AdminApp.switchTab('users', this)" data-i18n="tab_users">用戶與權限管理</button>
+      <button class="tab" onclick="AdminApp.switchTab('discord', this)" data-i18n="tab_discord">Discord 規則 A / B</button>
+      <button class="tab" onclick="AdminApp.switchTab('rootcfg', this)" data-i18n="tab_rootcfg">根設定檔 (JSON)</button>
+      <button class="tab" onclick="AdminApp.switchTab('portal', this)" data-i18n="tab_portal">偽裝門戶頁編輯</button>
+      <button class="tab" onclick="AdminApp.switchTab('security', this)" data-i18n="tab_security">2FA 與稽核日誌</button>
+    </div>
+
+    <!-- Tab 1: Overview & Backup -->
+    <div id="tab-overview">
+      <div class="card">
+        <h3 data-i18n="adm_stats_title">系統狀態儀表板</h3>
+        <div class="stat-grid" id="statsGrid"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="adm_defimg_title">全域預設大圖（PNG / JPG / WebP 自動去 EXIF 轉標準 PNG）</h3>
+        <div id="defImgMsg" class="msg"></div>
+        <input id="adminImgFile" type="file" accept="image/png,image/jpeg,image/webp">
+        <div class="row-actions" style="margin-top:10px">
+          <button onclick="AdminApp.uploadDefaultImg()" data-i18n="adm_defimg_btn">上傳並套用為全域預設圖</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="adm_backup_title">整站熱備份與路徑速查</h3>
+        <p class="muted" data-i18n="adm_backup_desc">透過 SQLite VACUUM INTO 安全匯出資料庫、root_config.json、門戶頁與全部圖檔；為確保金鑰隔離，匯出檔不包含 DAUI_MASTER_KEY / master.key，請務必另行備份。</p>
+        <div id="quickUrls" class="sec-box"></div>
+        <div class="row-actions" style="margin-top:12px">
+          <a class="btn ok" href="/api/admin/backup/export" data-i18n="adm_backup_btn">下載整站備份 (.zip)</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Users -->
+    <div id="tab-users" class="hidden">
+      <div class="card">
+        <h3 data-i18n="adm_create_title">建立新用戶小後臺（自動分配 4 組預設檔）</h3>
+        <div id="createMsg" class="msg"></div>
+        <div class="grid">
+          <div><label data-i18n="adm_lbl_user">帳號 (3~32 英數)</label><input id="nUser" type="text" placeholder="alice"></div>
+          <div><label data-i18n="adm_lbl_pass">密碼 (至少 6 碼)</label><input id="nPass" type="password"></div>
+          <div><label data-i18n="adm_lbl_slug">小後臺代碼 (留空隨機)</label><input id="nSlug" type="text" placeholder="alice-01"></div>
+        </div>
+        <div class="row-actions" style="margin-top:12px;gap:18px">
+          <label class="inline"><input id="nShowJson" type="checkbox"> <span data-i18n="adm_chk_showjson">允許檢視設定檔源碼</span></label>
+          <label class="inline"><input id="nManualJson" type="checkbox"> <span data-i18n="adm_chk_manualjson">賦予純手動 JSON 配置最高權限</span></label>
+        </div>
+        <div style="margin-top:12px"><button onclick="AdminApp.createUser()" data-i18n="adm_btn_create_user">建立小後臺</button></div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <h3 data-i18n="adm_users_title">已開通帳號與權限開關</h3>
+        <div id="listMsg" class="msg"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th data-i18n="adm_th_user">帳號 / 角色</th>
+              <th>Slug</th>
+              <th data-i18n="adm_th_dc">Discord / 活躍實例</th>
+              <th data-i18n="adm_th_perm">源碼 / 手動開關</th>
+              <th data-i18n="adm_th_actions">操作</th>
+            </tr>
+          </thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 3: Discord Rule A & B -->
+    <div id="tab-discord" class="hidden">
+      <div class="card">
+        <h3 data-i18n="adm_dc_title">Discord 規則 A（Web Linking）與規則 B（Embedded Activity 遙控）</h3>
+        <div id="dcMsg" class="msg"></div>
+        <div id="dcUrlBox" class="sec-box"></div>
+        <div class="grid" style="margin-top:10px">
+          <div><label>Discord Client ID</label><input id="dcClientId" type="text"></div>
+          <div><label><span data-i18n="adm_dc_secret_lbl">Discord Client Secret</span>（<span id="dcSecretHint">-</span>）</label><input id="dcClientSecret" type="password" data-i18n-ph="adm_dc_secret_ph" placeholder="留空維持原值"></div>
+          <div><label>OAuth2 Scope</label><input id="dcScope" type="text"></div>
+          <div><label data-i18n="adm_dc_interval_lbl">背景保活基準間隔（秒，±15% 抖動）</label><input id="dcInterval" type="number" min="30" max="600"></div>
+        </div>
+        <div class="row-actions" style="margin-top:14px;gap:20px">
+          <label class="inline"><input id="dcRuleA" type="checkbox"> <span data-i18n="adm_dc_rule_a">啟用規則 A（Headless Sessions 動態推播）</span></label>
+          <label class="inline"><input id="dcRuleB" type="checkbox"> <span data-i18n="adm_dc_rule_b">啟用規則 B（Discord 內嵌活動免密遙控面板）</span></label>
+        </div>
+        <div style="margin-top:14px"><button class="dc" onclick="AdminApp.saveDiscordCfg()" data-i18n="save">儲存設定</button></div>
+
+        <div class="tip-box">
+          <strong data-i18n="adm_dc_checklist_title">Developer Portal 設定核對清單：</strong>
+          <ul>
+            <li data-i18n="adm_dc_checklist_a">規則 A：Games → Social SDK 須先填表解鎖；OAuth2 → Public Client 維持關閉並填 Redirect URI；General Information 底部填 Connection Entrypoint URL。</li>
+            <li data-i18n="adm_dc_checklist_b">規則 B：於 Activities → URL Mappings 新增單筆 / → 你的網域/activity，並開啟 Enable Activities。內嵌遙控器嚴格只允許已綁定用戶免密識別，絕不暴露大後臺與密碼框。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Root Config -->
+    <div id="tab-rootcfg" class="hidden">
+      <div class="card">
+        <h3 data-i18n="adm_rootcfg_title">手動編輯根設定檔（root_config.json）</h3>
+        <p class="muted"><span data-i18n="adm_rootcfg_desc">修改 system.admin_path 後會即時生效，請務必記下新入口網址。路徑：</span><code id="cfgPath"></code></p>
+        <div id="cfgMsg" class="msg"></div>
+        <textarea id="cfgText" class="code" spellcheck="false"></textarea>
+        <div class="row-actions" style="margin-top:12px">
+          <button class="ok" onclick="AdminApp.saveRootCfg()" data-i18n="save">儲存設定</button>
+          <button class="sec" onclick="AdminApp.loadRootCfg()" data-i18n="reload">重新讀取</button>
+          <button id="rollbackBtn" class="danger hidden" onclick="AdminApp.rollbackRootCfg()" data-i18n="adm_btn_rollback">還原 .bak 備份</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 5: Portal Editor -->
+    <div id="tab-portal" class="hidden">
+      <div class="card">
+        <h3 data-i18n="adm_portal_title">偽裝門戶網頁編輯器（根目錄 /）</h3>
+        <p class="muted"><span data-i18n="adm_portal_desc">上限 256 KB，支援純靜態 HTML / CSS / JS。檔案位置：</span><code id="portalPath"></code></p>
+        <div id="portalMsg" class="msg"></div>
+        <textarea id="portalText" class="code" spellcheck="false"></textarea>
+        <div class="row-actions" style="margin-top:12px">
+          <button class="ok" onclick="AdminApp.savePortal()" data-i18n="save">儲存設定</button>
+          <button class="sec" onclick="AdminApp.loadPortal()" data-i18n="reload">重新讀取</button>
+          <a class="btn sec" href="/" target="_blank" data-i18n="adm_btn_preview_portal">開啟預覽 (/)</a>
+          <button class="danger" onclick="AdminApp.resetPortal()" data-i18n="adm_btn_reset_portal">還原預設免責聲明</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 6: 2FA & Audit Logs -->
+    <div id="tab-security" class="hidden">
+      <div class="card">
+        <h3 data-i18n="adm_2fa_title">管理員 TOTP 兩步驟驗證 (2FA)</h3>
+        <p class="muted"><span data-i18n="adm_2fa_status_lbl">目前狀態：</span><strong id="totpStateText">-</strong></p>
+        <div id="totpMsg" class="msg"></div>
+        <div id="totpEnableArea">
+          <button onclick="AdminApp.setup2FA()" data-i18n="adm_2fa_setup_btn">產生 2FA 金鑰</button>
+          <div id="totpSetupBox" class="sec-box hidden">
+            <p class="muted" data-i18n="adm_2fa_setup_hint">請將以下 Secret 手動新增至 Google Authenticator / Authy / 1Password / Bitwarden（時間型 TOTP，30 秒 / 6 碼）：</p>
+            <div style="margin:6px 0">Secret：<code id="totpSecretVal"></code> <button class="sec sm" onclick="DAUI.copyText(document.getElementById('totpSecretVal').textContent, this)" data-i18n="copy">複製</button></div>
+            <div style="margin:6px 0">OTPAuth URI：<code id="totpUriVal"></code> <button class="sec sm" onclick="DAUI.copyText(document.getElementById('totpUriVal').textContent, this)" data-i18n="copy">複製</button></div>
+            <div class="grid" style="margin-top:10px">
+              <div><label data-i18n="adm_2fa_verify_lbl">輸入驗證器顯示的 6 位數驗證碼完成綁定</label><input id="totpVerifyCode" type="text" maxlength="6" inputmode="numeric"></div>
+            </div>
+            <div style="margin-top:10px"><button class="ok" onclick="AdminApp.verify2FA()" data-i18n="adm_2fa_verify_btn">確認啟用 2FA</button></div>
+          </div>
+        </div>
+        <div id="totpDisableArea" class="hidden">
+          <div class="grid">
+            <div><label data-i18n="adm_2fa_disable_pass">管理員密碼</label><input id="dis2faPass" type="password"></div>
+            <div><label data-i18n="adm_2fa_disable_code">6 位數驗證碼</label><input id="dis2faCode" type="text" maxlength="6" inputmode="numeric"></div>
+          </div>
+          <div style="margin-top:10px"><button class="danger" onclick="AdminApp.disable2FA()" data-i18n="adm_2fa_disable_btn">停用 2FA</button></div>
+        </div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h3 style="margin:0" data-i18n="adm_audit_title">安全稽核日誌（最新 100 筆）</h3>
+          <button class="sec sm" onclick="AdminApp.loadAuditLogs()" data-i18n="reload">重新讀取</button>
+        </div>
+        <table>
+          <thead><tr><th data-i18n="adm_audit_th_time">時間 (UTC)</th><th data-i18n="adm_audit_th_actor">操作者</th><th data-i18n="adm_audit_th_action">動作</th><th data-i18n="adm_audit_th_target">目標</th><th data-i18n="adm_audit_th_detail">細節</th><th data-i18n="adm_audit_th_ip">IP</th></tr></thead>
+          <tbody id="auditRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/shared/common.js"></script>
+<script src="/static/admin/app.js"></script>
+</body>
+</html>

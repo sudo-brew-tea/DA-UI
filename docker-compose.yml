@@ -1,0 +1,53 @@
+# 啟動前請確保資料掛載目錄歸屬非 root 容器用戶（UID 10001）：
+#   mkdir -p data uploads portal caddy_data caddy_config
+#   chown -R 10001:10001 data uploads portal
+# 啟動指令：docker compose up -d --build
+
+services:
+  da-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: da-ui:0.6.0
+    container_name: da-ui
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DAUI_LISTEN_HOST: "0.0.0.0"
+      DAUI_LISTEN_PORT: "${DAUI_LISTEN_PORT:-20960}"
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+      - ./portal:/app/portal
+    expose:
+      - "${DAUI_LISTEN_PORT:-20960}"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - daui_net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: da-ui-caddy
+    restart: unless-stopped
+    depends_on:
+      da-ui:
+        condition: service_healthy
+    env_file:
+      - .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.template:/etc/caddy/Caddyfile:ro
+      - ./caddy_data:/data
+      - ./caddy_config:/config
+    networks:
+      - daui_net
+
+networks:
+  daui_net:
+    driver: bridge
+

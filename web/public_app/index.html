@@ -1,0 +1,208 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DA-UI Public Binding</title>
+  <link rel="stylesheet" href="/static/shared/style.css">
+</head>
+<body>
+<div class="wrap narrow">
+  <div class="topbar">
+    <div class="brand">
+      <span id="siteTitle">DA-UI Public Binding</span>
+      <span id="verBadge" class="badge">v0.6.0</span>
+    </div>
+    <div class="topbar-right">
+      <div id="langMount"></div>
+    </div>
+  </div>
+
+  <div id="bannerMsg" class="msg"></div>
+
+  <div class="card">
+    <h2 data-i18n="pub_title">公開綁定入口（/app）</h2>
+    <p class="muted" id="siteNotice">Loading...</p>
+    <div id="cardsBox"></div>
+  </div>
+
+  <div id="loggedInCard" class="card hidden">
+    <h3 id="userHeading"></h3>
+    <p class="muted" id="bindInfo"></p>
+    <div class="row-actions" style="margin-top:12px">
+      <a id="authLinkBtn" class="btn dc" href="#"></a>
+      <a id="subpanelLinkBtn" class="btn ok" href="#" data-i18n="pub_go_subpanel">前往我的小後臺</a>
+      <button class="sec" onclick="doLogout()" data-i18n="logout">登出</button>
+    </div>
+  </div>
+
+  <div id="loginCard" class="card hidden">
+    <h3 data-i18n="pub_login_title">登入小後臺帳號以連結 Discord</h3>
+    <p class="muted" id="ruleAHint"></p>
+    <div id="loginMsg" class="msg"></div>
+    <form onsubmit="event.preventDefault(); doLogin();">
+      <div class="grid">
+        <div>
+          <label data-i18n="username">帳號</label>
+          <input id="aUser" type="text" autocomplete="username" required>
+        </div>
+        <div>
+          <label data-i18n="password">密碼</label>
+          <input id="aPass" type="password" autocomplete="current-password" required>
+        </div>
+      </div>
+      <div id="totpWrap" class="hidden">
+        <label data-i18n="totp_code">兩步驟驗證碼 (6 位數 2FA)</label>
+        <input id="aTotp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      </div>
+      <div class="row-actions" style="margin-top:14px">
+        <button type="submit" data-i18n="pub_login_btn">登入並準備連結 Discord</button>
+        <button type="button" class="sec" id="copyEntryBtn" data-i18n="copy">複製</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="/static/shared/common.js"></script>
+<script>
+const qp = new URLSearchParams(location.search);
+
+async function loadPublicInfo() {
+  const u = qp.get('u') || '';
+  const { ok, data } = await DAUI.api('/api/public/app-info' + (u ? ('?u=' + encodeURIComponent(u)) : ''));
+  if (!ok) return;
+
+  document.title = data.title || 'DA-UI Public Binding';
+  document.getElementById('siteTitle').textContent = data.title || 'DA-UI Public Binding';
+  document.getElementById('verBadge').textContent = data.version || '';
+  document.getElementById('siteNotice').textContent = data.notice || '';
+
+  const banner = document.getElementById('bannerMsg');
+  if (qp.get('bound') === '1') DAUI.showMsg(banner, DAUI.t('pub_bound_ok'));
+  else if (qp.get('err')) DAUI.showMsg(banner, qp.get('err'), true);
+
+  const cardsBox = document.getElementById('cardsBox');
+  cardsBox.innerHTML = '';
+  if (!data.cards || data.cards.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = DAUI.t('pub_invite_only');
+    cardsBox.appendChild(p);
+  } else {
+    data.cards.forEach(c => {
+      const card = document.createElement('div');
+      card.className = 'preview-card';
+      const tw = document.createElement('div');
+      tw.className = 'thumb-wrap';
+      if (c.large_image_url) {
+        const img = document.createElement('img');
+        img.className = 'thumb';
+        img.src = c.large_image_url;
+        tw.appendChild(img);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'thumb empty';
+        empty.textContent = 'PNG';
+        tw.appendChild(empty);
+      }
+      if (c.small_image_url) {
+        const sm = document.createElement('img');
+        sm.className = 'small-thumb';
+        sm.src = c.small_image_url;
+        tw.appendChild(sm);
+      }
+      const body = document.createElement('div');
+      body.style.flex = '1';
+      const meta = document.createElement('div');
+      meta.className = 'preview-meta';
+      meta.textContent = `${c.profile_name} | ${DAUI.t('type_' + c.activity_type, 'Playing')} | ${c.platform} | ${c.keepalive_active ? 'LIVE' : 'IDLE'}`;
+      const title = document.createElement('div');
+      title.className = 'preview-title';
+      title.textContent = c.display_title;
+      body.appendChild(meta);
+      body.appendChild(title);
+      if (c.details) {
+        const d1 = document.createElement('div'); d1.className = 'preview-sub'; d1.textContent = c.details;
+        body.appendChild(d1);
+      }
+      if (c.state) {
+        const d2 = document.createElement('div'); d2.className = 'preview-sub'; d2.textContent = c.state;
+        body.appendChild(d2);
+      }
+      const btnRow = document.createElement('div');
+      btnRow.className = 'row-actions';
+      btnRow.style.marginTop = '8px';
+      [[c.button1_label, c.button1_url], [c.button2_label, c.button2_url]].forEach(([lbl, url]) => {
+        if (lbl && url) {
+          const a = document.createElement('a');
+          a.className = 'btn sec sm';
+          a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          a.textContent = lbl;
+          btnRow.appendChild(a);
+        }
+      });
+      if (btnRow.children.length > 0) body.appendChild(btnRow);
+      card.appendChild(tw);
+      card.appendChild(body);
+      cardsBox.appendChild(card);
+    });
+  }
+
+  if (data.user) {
+    document.getElementById('loggedInCard').classList.remove('hidden');
+    document.getElementById('loginCard').classList.add('hidden');
+    document.getElementById('userHeading').textContent = `${DAUI.t('username')}: ${data.user.username}`;
+    const b = data.user.discord;
+    document.getElementById('bindInfo').textContent = b
+      ? `Discord: @${b.discord_username} (${b.discord_user_id})`
+      : DAUI.t('pub_not_linked');
+    const authBtn = document.getElementById('authLinkBtn');
+    if (data.rule_a_ready) {
+      authBtn.href = `/api/discord/authorize?from=app&slug=${encodeURIComponent(data.user.slug)}`;
+      authBtn.textContent = b ? DAUI.t('btn_rebind_dc') : DAUI.t('btn_bind_dc');
+    } else {
+      authBtn.href = '#';
+      authBtn.onclick = e => e.preventDefault();
+      authBtn.style.opacity = '.5';
+      authBtn.textContent = DAUI.t('pub_rule_a_off');
+    }
+    document.getElementById('subpanelLinkBtn').href = `/u/${encodeURIComponent(data.user.slug)}`;
+  } else {
+    document.getElementById('loggedInCard').classList.add('hidden');
+    document.getElementById('loginCard').classList.remove('hidden');
+    document.getElementById('ruleAHint').textContent = data.rule_a_ready
+      ? `https://${data.domain}/app`
+      : DAUI.t('pub_rule_a_off');
+    document.getElementById('copyEntryBtn').onclick = function () {
+      DAUI.copyText(`https://${data.domain}/app`, this);
+    };
+  }
+}
+
+async function doLogin() {
+  const msg = document.getElementById('loginMsg');
+  const payload = {
+    username: document.getElementById('aUser').value,
+    password: document.getElementById('aPass').value,
+  };
+  const totp = document.getElementById('aTotp').value.trim();
+  if (totp) payload.totp_code = totp;
+  const { ok, data } = await DAUI.api('/api/auth/login', { method: 'POST', json: payload });
+  if (!ok) {
+    if (data.require_totp) document.getElementById('totpWrap').classList.remove('hidden');
+    return DAUI.showMsg(msg, data.detail || DAUI.t('login_failed'), true);
+  }
+  location.reload();
+}
+
+async function doLogout() {
+  await DAUI.api('/api/auth/logout', { method: 'POST' });
+  location.reload();
+}
+
+DAUI.initI18n('langMount', loadPublicInfo).then(loadPublicInfo);
+</script>
+</body>
+</html>
+

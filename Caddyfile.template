@@ -1,0 +1,9 @@
+# 使用時將 {$DAUI_DOMAIN} 與內建環境變數搭配，或直接由 docker-compose.yml 自動帶入
+{$DAUI_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy da-ui:{$DAUI_LISTEN_PORT:20960} {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+    }
+}
+
