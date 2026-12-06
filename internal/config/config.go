@@ -17,7 +17,7 @@ import (
 )
 
 // AppVersion 可透過建置階段 -ldflags 覆寫。
-var AppVersion = "DA-UI 0.6.0"
+var AppVersion = "DA-UI 0.6.1 (2026-12-07)"
 
 const (
 	DefaultOAuthScope  = "openid sdk.social_layer_presence"

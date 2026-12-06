@@ -68,6 +68,10 @@ const AdminApp = {
     const { ok, data } = await DAUI.api('/api/admin/stats');
     if (!ok) return;
     document.getElementById('verBadge').textContent = data.version;
+    const rv = document.getElementById('repoVerText');
+    if (rv) rv.textContent = data.version;
+    const fv = document.getElementById('footerVer');
+    if (fv) fv.textContent = data.version;
     const grid = document.getElementById('statsGrid');
     const items = [
       [DAUI.t('adm_stat_users'), data.total_users],
@@ -92,11 +96,13 @@ const AdminApp = {
     const box = document.getElementById('quickUrls');
     box.innerHTML = '';
     [
-      [DAUI.t('adm_url_admin'), `https://${data.domain}${data.admin_path}`],
-      [DAUI.t('adm_url_public'), `https://${data.domain}/app`],
-      [DAUI.t('adm_url_callback'), `https://${data.domain}/app/callback`],
-      [DAUI.t('adm_url_ruleb'), `${data.domain}/activity`],
-    ].forEach(([lbl, val]) => {
+      [DAUI.t('adm_url_admin'), `https://${data.domain}${data.admin_path}`, false],
+      [DAUI.t('adm_url_public'), `https://${data.domain}/app`, true],
+      [DAUI.t('adm_url_callback'), `https://${data.domain}/app/callback`, false],
+      [DAUI.t('adm_url_ruleb'), `${data.domain}/activity`, false],
+      [DAUI.t('adm_url_github'), 'https://github.com/sudo-brew-tea/DA-UI', true],
+      [DAUI.t('adm_url_releases'), 'https://github.com/sudo-brew-tea/DA-UI/releases', true],
+    ].forEach(([lbl, val, canOpen]) => {
       const row = document.createElement('div');
       row.style.margin = '6px 0';
       const span = document.createElement('span');
@@ -112,6 +118,16 @@ const AdminApp = {
       row.appendChild(span);
       row.appendChild(code);
       row.appendChild(b);
+      if (canOpen) {
+        const a = document.createElement('a');
+        a.className = 'btn sec sm';
+        a.style.marginLeft = '4px';
+        a.href = val;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = DAUI.t('open_link');
+        row.appendChild(a);
+      }
       box.appendChild(row);
     });
   },

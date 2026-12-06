@@ -12,7 +12,7 @@
   <div class="topbar">
     <div class="brand">
       <span id="siteTitle">DA-UI Public Binding</span>
-      <span id="verBadge" class="badge">v0.6.0</span>
+      <span id="verBadge" class="badge">v0.6.1 (2026-12-07)</span>
     </div>
     <div class="topbar-right">
       <div id="langMount"></div>
@@ -62,6 +62,14 @@
       </div>
     </form>
   </div>
+
+  <footer class="app-footer">
+    <span id="footerVer">DA-UI 0.6.1 (2026-12-07)</span>
+    <span>·</span>
+    <span>AGPL-3.0</span>
+    <span>·</span>
+    <a href="https://github.com/sudo-brew-tea/DA-UI" target="_blank" rel="noopener noreferrer">GitHub: https://github.com/sudo-brew-tea/DA-UI</a>
+  </footer>
 </div>
 
 <script src="/static/shared/common.js"></script>
@@ -76,6 +84,8 @@ async function loadPublicInfo() {
   document.title = data.title || 'DA-UI Public Binding';
   document.getElementById('siteTitle').textContent = data.title || 'DA-UI Public Binding';
   document.getElementById('verBadge').textContent = data.version || '';
+  const fv = document.getElementById('footerVer');
+  if (fv && data.version) fv.textContent = data.version;
   document.getElementById('siteNotice').textContent = data.notice || '';
 
   const banner = document.getElementById('bannerMsg');

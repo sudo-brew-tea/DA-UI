@@ -16,7 +16,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
-ARG APP_VERSION="DA-UI 0.6.0"
+ARG APP_VERSION="DA-UI 0.6.1 (2026-12-07)"
 RUN go mod tidy \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -ldflags="-s -w -X 'github.com/sudo-brew-tea/DA-UI/internal/config.AppVersion=${APP_VERSION}'" \

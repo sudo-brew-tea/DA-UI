@@ -31,6 +31,12 @@ const ActApp = {
     });
 
     const { ok, data: cfg } = await DAUI.api('./api/config');
+    if (ok && cfg && cfg.version) {
+      const vb = document.getElementById('verBadge');
+      if (vb) vb.textContent = cfg.version;
+      const fv = document.getElementById('footerVer');
+      if (fv) fv.textContent = cfg.version;
+    }
     if (!ok || !cfg.enabled || !cfg.client_id) {
       return this.showState(DAUI.t('act_disabled'), '');
     }

@@ -6,7 +6,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: da-ui:0.6.0
+    image: da-ui:0.6.1
     container_name: da-ui
     restart: unless-stopped
     env_file:

@@ -1,6 +1,6 @@
 # DA-UI (Discord Activities UI)
 
-[![Version](https://img.shields.io/badge/version-v0.6.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v0.6.1-blue.svg)](https://github.com/sudo-brew-tea/DA-UI/releases)
 [![Go](https://img.shields.io/badge/Go-1.24%2B-00ADD8.svg)](https://go.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
@@ -61,11 +61,20 @@ DA-UI **絕不會** 讀取、儲存或發送任何好友名單、私人訊息、
 
 全程三語互動引導，自動安裝 Docker、設定反代模式、生成 `.env` 與 256-bit `DAUI_MASTER_KEY`，無須手動編輯設定檔：
 
+* **安裝最新版本（`main`）**：
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
 ```
 
-安裝完成後，隨時在終端機輸入 `da-ui` 即可開啟互動管理選單（檢視狀態、即時日誌、熱備份與還原、緊急重置密碼與關閉 2FA、一鍵無損升級）。
+* **安裝／切換指定版本（最低支援 `v0.6.1`）**：
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.6.1
+```
+
+> [!WARNING]
+> 本專案**僅考慮單向升級**，不保證資料庫結構與設定檔向下相容。指定版本與降級防護機制自 **`v0.6.1`** 起提供（不支援退回 `v0.6.0` 或更早版本）；若執意降級至較舊版本，腳本會強制顯示嚴重警告並要求確認，風險與後果請自行負責。
+
+安裝完成後，隨時在終端機輸入 `da-ui` 即可開啟互動管理選單（檢視狀態、即時日誌、熱備份與還原、緊急重置密碼與關閉 2FA、一鍵無損升級或指定版本切換 `da-ui update v0.6.1`）。
 
 ### 方式二：手動 Docker Compose 部署
 
@@ -139,7 +148,7 @@ curl -X POST "https://da.example.com/webhook/v1/trigger" \
     "action": "start_exclusive",
     "slot": 1,
     "display_title": "Coding Go",
-    "details": "Building DA-UI v0.6.0",
+    "details": "Building DA-UI v0.6.1 (2026-12-07)",
     "platform": "desktop"
   }'
 ```

@@ -249,6 +249,7 @@ type InstanceView struct {
 }
 
 type OverviewResponse struct {
+	Version                string             `json:"version"`
 	Username               string             `json:"username"`
 	Role                   string             `json:"role"`
 	ViewerRole             string             `json:"viewer_role"`
@@ -326,6 +327,7 @@ func (a *App) buildOverview(ctx context.Context, viewer, target *db.User) (*Over
 	}
 
 	return &OverviewResponse{
+		Version:               config.AppVersion,
 		Username:              target.Username,
 		Role:                  target.Role,
 		ViewerRole:            viewer.Role,

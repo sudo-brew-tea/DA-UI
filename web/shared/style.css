@@ -147,4 +147,11 @@ th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 code { background: #1e293b; padding: 2px 6px; border-radius: 4px; font-size: 12px; word-break: break-all; }
 .sub-err { display: block; font-size: 11px; color: #fca5a5; margin-top: 3px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .day-checks { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.app-footer {
+  margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border);
+  display: flex; justify-content: center; align-items: center; flex-wrap: wrap;
+  gap: 8px; font-size: 12px; color: var(--muted); text-align: center;
+}
+.app-footer a { color: #93c5fd; text-decoration: none; }
+.app-footer a:hover { text-decoration: underline; }
 

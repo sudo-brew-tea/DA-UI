@@ -1,6 +1,6 @@
 # DA-UI (Discord Activities UI)
 
-[![Version](https://img.shields.io/badge/version-v0.6.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v0.6.1-blue.svg)](https://github.com/sudo-brew-tea/DA-UI/releases)
 [![Go](https://img.shields.io/badge/Go-1.24%2B-00ADD8.svg)](https://go.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
@@ -61,11 +61,20 @@ DA-UI **never** reads, stores, or interacts with your friends list, DMs, servers
 
 Interactive trilingual setup that installs Docker, detects port 443, generates `.env` and a 256-bit `DAUI_MASTER_KEY`, and registers the global `da-ui` CLI:
 
+* **Install Latest Version (`main`)**:
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
 ```
 
-Run `da-ui` anytime to manage containers, inspect logs, create/restore SQLite hot backups, emergency-reset admin credentials/2FA, or run safe in-place upgrades.
+* **Install / Switch to a Specific Version (Minimum `v0.6.1`)**:
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.6.1
+```
+
+> [!WARNING]
+> DA-UI is designed for **one-way forward upgrades only**. Version switching and downgrade protection start at **`v0.6.1`** (rolling back to `v0.6.0` or earlier is blocked). If you choose to downgrade to an earlier `>= v0.6.1` release, the script will display a critical risk warning and require confirmation — proceed strictly at your own risk.
+
+Run `da-ui` anytime to manage containers, inspect logs, create/restore SQLite hot backups, emergency-reset admin credentials/2FA, or run safe in-place upgrades (`da-ui update` or `da-ui update v0.6.1`).
 
 ### Option 2: Manual Docker Compose
 

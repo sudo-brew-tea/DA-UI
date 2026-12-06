@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 DA-UI Contributors
 #
-# DA-UI v0.6.0 一鍵互動安裝與無損升級引導器（對齊 3x-ui 體驗）
-# 用法：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
+# DA-UI v0.6.1 (2026-12-07) 一鍵互動安裝與版本管理引導器
+# 用法（最新）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
+# 用法（指定版本，最低 v0.6.1）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.6.1
 
 set -euo pipefail
 
 # ======================== 【倉庫來源預設區】 ========================
-APP_VERSION="DA-UI 0.6.0"
+APP_VERSION="DA-UI 0.6.1 (2026-12-07)"
+MIN_TARGET_VERSION="0.6.1"
+GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
 INSTALL_DIR="${DAUI_INSTALL_DIR:-/opt/da-ui}"
 REPO_URL="${DAUI_REPO_URL:-https://github.com/sudo-brew-tea/DA-UI.git}"
 REPO_BRANCH="${DAUI_REPO_BRANCH:-main}"
@@ -25,9 +28,12 @@ NC='\033[0m'
 
 LANG_CODE="zh-TW"
 IS_UPGRADE="false"
+IS_DOWNGRADE="false"
 USE_LOCAL="false"
 GENERATED_MASTER_KEY="false"
 BACKUP_DIR=""
+CURRENT_INSTALLED_VER=""
+TARGET_SEMVER=""
 
 # ======================== 【多語系文案系統】 ========================
 msg() {
@@ -90,7 +96,18 @@ msg() {
         summary_key_warn) echo "【安全提醒】请妥善备份 ${INSTALL_DIR}/.env 中的 DAUI_MASTER_KEY，丢失将无法解密已绑定的 Discord Token 与 2FA 密钥！" ;;
         summary_cli_tip) echo "随时输入以下命令打开交互管理菜单：" ;;
         summary_proxy_tip) echo "外部反代提示：请将您的 Nginx / Traefik 反向代理至" ;;
+        summary_repo) echo "GitHub 项目地址" ;;
         err_source_missing) echo "无法在 ${INSTALL_DIR} 找到 .env.example 或 docker-compose.yml，请检查 REPO_URL 是否正确。" ;;
+        err_ver_fmt) echo "版本号格式无效，请使用如 v0.6.1 的标准语义版本号。" ;;
+        err_ver_min) echo "目标版本 v${TARGET_SEMVER} 低于最低支持版本！本项目自 v${MIN_TARGET_VERSION} 起才支持指定版本安装与降级，不支持退回 v0.6.0 或更早版本。" ;;
+        err_tag_missing) echo "远程仓库中找不到对应的版本 Tag：${REPO_BRANCH}，请前往 ${GITHUB_URL}/releases 确认版本号。" ;;
+        ver_target_info) echo "目标安装版本 / 分支：" ;;
+        ver_same_info) echo "检测到当前已安装相同版本 (v${CURRENT_INSTALLED_VER})，将执行同版本重建与配置保留。" ;;
+        downgrade_title) echo "【严重警告：即将执行版本降级 (v${CURRENT_INSTALLED_VER} -> v${TARGET_SEMVER})】" ;;
+        downgrade_warn_1) echo "本项目仅考虑单向升级，不保证数据库结构与配置文件向下兼容！" ;;
+        downgrade_warn_2) echo "如执意降级导致数据异常、配置损坏或服务无法启动，后果请自行负责。（降级前仍会先自动创建备份快照）" ;;
+        downgrade_ask) echo "我已充分了解降级风险并自行承担责任，确认继续降级？[y/N]: " ;;
+        downgrade_aborted) echo "已安全取消降级操作，未对现有服务做任何修改。" ;;
         *) echo "${key}" ;;
       esac
       ;;
@@ -151,7 +168,18 @@ msg() {
         summary_key_warn) echo "[SECURITY] Back up DAUI_MASTER_KEY in ${INSTALL_DIR}/.env separately. Losing it prevents decrypting stored Discord tokens & 2FA secrets!" ;;
         summary_cli_tip) echo "Run the following command anytime to open the management menu:" ;;
         summary_proxy_tip) echo "External Proxy Tip: Point your Nginx / Traefik upstream to" ;;
+        summary_repo) echo "GitHub Repository" ;;
         err_source_missing) echo "Missing .env.example or docker-compose.yml in ${INSTALL_DIR}. Verify REPO_URL." ;;
+        err_ver_fmt) echo "Invalid version format. Please specify a standard SemVer tag such as v0.6.1." ;;
+        err_ver_min) echo "Target version v${TARGET_SEMVER} is below the minimum supported version! Version switching & downgrade support starts at v${MIN_TARGET_VERSION}; rolling back to v0.6.0 or earlier is NOT supported." ;;
+        err_tag_missing) echo "Release tag '${REPO_BRANCH}' was not found on remote repository. Check ${GITHUB_URL}/releases." ;;
+        ver_target_info) echo "Target Version / Ref:" ;;
+        ver_same_info) echo "Same version (v${CURRENT_INSTALLED_VER}) is already installed; proceeding with safe rebuild." ;;
+        downgrade_title) echo "[CRITICAL WARNING: VERSION DOWNGRADE DETECTED (v${CURRENT_INSTALLED_VER} -> v${TARGET_SEMVER})]" ;;
+        downgrade_warn_1) echo "This project is designed for ONE-WAY FORWARD UPGRADES ONLY. Database schemas and configs are NOT guaranteed to be backward-compatible!" ;;
+        downgrade_warn_2) echo "If downgrading causes data corruption or startup failure, you proceed strictly at your own risk. (A pre-downgrade backup snapshot will still be created.)" ;;
+        downgrade_ask) echo "I understand the risks and accept full responsibility. Continue downgrade? [y/N]: " ;;
+        downgrade_aborted) echo "Downgrade aborted safely. No changes were made." ;;
         *) echo "${key}" ;;
       esac
       ;;
@@ -213,7 +241,18 @@ msg() {
         summary_key_warn) echo "【安全提醒】請務必另行備份 ${INSTALL_DIR}/.env 中的 DAUI_MASTER_KEY，遺失將無法解密已綁定的 Discord Token 與 2FA 金鑰！" ;;
         summary_cli_tip) echo "隨時輸入以下指令開啟互動管理選單：" ;;
         summary_proxy_tip) echo "外部反代提示：請將您的 Nginx / Traefik 反向代理至" ;;
+        summary_repo) echo "GitHub 專案位址" ;;
         err_source_missing) echo "無法在 ${INSTALL_DIR} 找到 .env.example 或 docker-compose.yml，請確認 REPO_URL 是否正確。" ;;
+        err_ver_fmt) echo "版本號格式無效，請使用如 v0.6.1 的標準語意版本號。" ;;
+        err_ver_min) echo "目標版本 v${TARGET_SEMVER} 低於最低支援門檻！本專案自 v${MIN_TARGET_VERSION} 起才支援指定版本安裝與降級，不支援退回 v0.6.0 或更早版本。" ;;
+        err_tag_missing) echo "遠端倉庫中找不到對應的版本 Tag：${REPO_BRANCH}，請前往 ${GITHUB_URL}/releases 確認版本號。" ;;
+        ver_target_info) echo "目標安裝版本 / 分支：" ;;
+        ver_same_info) echo "偵測到目前已安裝相同版本 (v${CURRENT_INSTALLED_VER})，將執行同版本重建並保留既有設定。" ;;
+        downgrade_title) echo "【嚴重警告：即將執行版本降級 (v${CURRENT_INSTALLED_VER} -> v${TARGET_SEMVER})】" ;;
+        downgrade_warn_1) echo "本專案僅考慮單向升級，不保證資料庫結構與設定檔向下相容！" ;;
+        downgrade_warn_2) echo "若執意降級導致資料異常、設定損壞或服務無法啟動，後果請自行負責。（降級前仍會先自動建立備份快照）" ;;
+        downgrade_ask) echo "我已充分瞭解降級風險並自行承擔責任，確認繼續降級？[y/N]: " ;;
+        downgrade_aborted) echo "已安全取消降級操作，未對現有服務做任何更動。" ;;
         *) echo "${key}" ;;
       esac
       ;;
@@ -441,6 +480,116 @@ ensure_dependencies() {
   fi
 }
 
+# ======================== 【版本解析、最低版本與降級防護】 ========================
+extract_semver() {
+  local raw="$1"
+  if [[ "${raw}" =~ ([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+    printf '%s.%s.%s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+  fi
+}
+
+cmp_semver() {
+  local v1="$1"
+  local v2="$2"
+  local IFS='.'
+  local -a a=() b=()
+  read -r -a a <<< "${v1}"
+  read -r -a b <<< "${v2}"
+  local i n1 n2
+  for i in 0 1 2; do
+    n1=$((10#${a[$i]:-0}))
+    n2=$((10#${b[$i]:-0}))
+    if [[ "${n1}" -lt "${n2}" ]]; then
+      printf '%s' "-1"
+      return 0
+    elif [[ "${n1}" -gt "${n2}" ]]; then
+      printf '%s' "1"
+      return 0
+    fi
+  done
+  printf '%s' "0"
+}
+
+detect_installed_version() {
+  local found=""
+  if [[ -f "${INSTALL_DIR}/data/root_config.json" ]]; then
+    local line
+    line="$(grep -E '"version"' "${INSTALL_DIR}/data/root_config.json" | head -n 1 || true)"
+    found="$(extract_semver "${line}")"
+  fi
+  if [[ -z "${found}" && -f "${INSTALL_DIR}/Dockerfile" ]]; then
+    local dline
+    dline="$(grep -E '^ARG[[:space:]]+APP_VERSION=' "${INSTALL_DIR}/Dockerfile" | head -n 1 || true)"
+    found="$(extract_semver "${dline}")"
+  fi
+  if [[ -z "${found}" && -f "${INSTALL_DIR}/scripts/install.sh" ]]; then
+    local sline
+    sline="$(grep -E '^APP_VERSION=' "${INSTALL_DIR}/scripts/install.sh" | head -n 1 || true)"
+    found="$(extract_semver "${sline}")"
+  fi
+  CURRENT_INSTALLED_VER="${found}"
+}
+
+validate_target_ref_and_downgrade() {
+  detect_installed_version
+
+  if [[ "${REPO_BRANCH}" == "main" || "${REPO_BRANCH}" == "latest" ]]; then
+    REPO_BRANCH="main"
+    echo -e "  -> ${CYAN}$(msg ver_target_info) main (latest)${NC}"
+    return 0
+  fi
+
+  # 標準化版本號格式（允許輸入 0.6.1 或 v0.6.1）
+  local norm_ref="${REPO_BRANCH#v}"
+  if [[ ! "${norm_ref}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo -e "${RED}[ERROR] $(msg err_ver_fmt)${NC}"
+    exit 1
+  fi
+  TARGET_SEMVER="${norm_ref}"
+  REPO_BRANCH="v${norm_ref}"
+
+  # 強制檢查最低允許指定／降級版本（最低 v0.6.1）
+  if [[ "$(cmp_semver "${TARGET_SEMVER}" "${MIN_TARGET_VERSION}")" == "-1" ]]; then
+    echo -e "${RED}[ERROR] $(msg err_ver_min)${NC}"
+    exit 1
+  fi
+
+  # 驗證遠端 Tag 是否存在（非 --local 模式）
+  if [[ "${USE_LOCAL}" != "true" ]]; then
+    local tag_check=""
+    tag_check="$(git ls-remote --tags --refs "${REPO_URL}" "refs/tags/${REPO_BRANCH}" 2>/dev/null || true)"
+    if [[ -z "${tag_check}" ]]; then
+      echo -e "${RED}[ERROR] $(msg err_tag_missing)${NC}"
+      exit 1
+    fi
+  fi
+
+  echo -e "  -> ${CYAN}$(msg ver_target_info) ${REPO_BRANCH}${NC}"
+
+  # 比對本機既有版本：若目標版本低於目前版本，顯示嚴重警告並強制二次確認
+  if [[ -n "${CURRENT_INSTALLED_VER}" ]]; then
+    local rel
+    rel="$(cmp_semver "${TARGET_SEMVER}" "${CURRENT_INSTALLED_VER}")"
+    if [[ "${rel}" == "-1" ]]; then
+      IS_DOWNGRADE="true"
+      echo ""
+      echo -e "${RED}======================================================================${NC}"
+      echo -e "${RED}${BOLD}  $(msg downgrade_title)${NC}"
+      echo -e "${YELLOW}  $(msg downgrade_warn_1)${NC}"
+      echo -e "${YELLOW}  $(msg downgrade_warn_2)${NC}"
+      echo -e "${RED}======================================================================${NC}"
+      local yn=""
+      read_tty "${RED}$(msg downgrade_ask)${NC}" yn
+      if [[ ! "${yn}" =~ ^[Yy]$ ]]; then
+        echo -e "${CYAN}$(msg downgrade_aborted)${NC}"
+        exit 0
+      fi
+    elif [[ "${rel}" == "0" ]]; then
+      echo -e "  -> ${YELLOW}$(msg ver_same_info)${NC}"
+    fi
+  fi
+}
+
 # ======================== 【同步原始碼倉庫】 ========================
 sync_repository() {
   echo -e "\n${BLUE}$(msg step_fetch_repo)${NC}"
@@ -453,10 +602,10 @@ sync_repository() {
   local install_real
   install_real="$(cd "${INSTALL_DIR}" && pwd -P)"
 
-  # 若 INSTALL_DIR 已是 Git 倉庫且未傳入 --local，優先從遠端拉取新版（避免位於 /opt/da-ui 執行更新時誤跳過）
+  # 若 INSTALL_DIR 已是 Git 倉庫且未傳入 --local，優先從遠端拉取目標分支或版本 Tag（使用 FETCH_HEAD 同時相容分支與 Tag）
   if [[ "${USE_LOCAL}" != "true" && -d "${INSTALL_DIR}/.git" ]]; then
     git -C "${INSTALL_DIR}" fetch --depth 1 origin "${REPO_BRANCH}"
-    git -C "${INSTALL_DIR}" reset --hard "origin/${REPO_BRANCH}"
+    git -C "${INSTALL_DIR}" reset --hard FETCH_HEAD
   elif [[ -n "${cwd_root}" && "${cwd_root}" == "${install_real}" ]]; then
     echo -e "  -> ${GREEN}$(msg detected_local_repo)${NC}"
   elif [[ -n "${cwd_root}" ]]; then
@@ -887,6 +1036,7 @@ print_summary() {
     echo "  $(msg upgrade_backup_ok) ${BACKUP_DIR}"
   fi
   echo -e "${YELLOW}  $(msg summary_key_warn)${NC}"
+  echo -e "  $(msg summary_repo)      : ${GITHUB_URL}"
   echo -e "  $(msg summary_cli_tip) ${BOLD}da-ui${NC}"
   echo -e "${GREEN}======================================================================${NC}"
 }
@@ -897,6 +1047,12 @@ main() {
   for arg in "$@"; do
     case "${arg}" in
       --local) USE_LOCAL="true" ;;
+      -*) ;;
+      *)
+        if [[ -n "${arg}" ]]; then
+          REPO_BRANCH="${arg}"
+        fi
+        ;;
     esac
   done
 
@@ -908,8 +1064,9 @@ main() {
   # 第一步：語言選擇選單
   select_language
 
-  # 檢查依賴與同步專案檔案
+  # 檢查依賴、校驗目標版本與降級防護，再同步專案檔案
   ensure_dependencies
+  validate_target_ref_and_downgrade
   sync_repository
 
   # 第二步：自動偵測舊 .env（全新互動生成 vs. 升級保留補鍵）

@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 DA-UI Contributors
 #
-# DA-UI v0.6.0 互動式終端管理選單（支援繁體中文 / 简体中文 / English）
+# DA-UI v0.6.1 (2026-12-07) 互動式終端管理選單（支援繁體中文 / 简体中文 / English）
 
 set -euo pipefail
 
+APP_VERSION="DA-UI 0.6.1 (2026-12-07)"
+GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
 INSTALL_DIR="${DAUI_INSTALL_DIR:-/opt/da-ui}"
 ENV_FILE="${INSTALL_DIR}/.env"
 
@@ -186,7 +188,7 @@ t() {
       case "${key}" in
         err_root) echo "请使用 root 权限运行 da-ui 管理命令（sudo da-ui）。" ;;
         err_env) echo "找不到配置文件 ${ENV_FILE}，请先运行安装脚本。" ;;
-        title) echo "DA-UI 终端管理菜单" ;;
+        title) echo "DA-UI 终端管理菜单 (${APP_VERSION})" ;;
         m1) echo "1. 查看容器状态与健康检查" ;;
         m2) echo "2. 查看实时运行日志 (Ctrl+C 退出)" ;;
         m3) echo "3. 启动 / 重启 / 停止服务" ;;
@@ -195,7 +197,7 @@ t() {
         m6) echo "6. 紧急重置管理员密码并关闭 2FA" ;;
         m7) echo "7. 创建 SQLite 在线热备份快照" ;;
         m8) echo "8. 从历史快照安全还原数据" ;;
-        m9) echo "9. 执行无损在线更新" ;;
+        m9) echo "9. 在线更新 / 切换指定版本（最低 v0.6.1）" ;;
         m10) echo "10. 切换管理菜单语言 (繁/简/EN)" ;;
         m11) echo "11. 完整卸载 DA-UI" ;;
         m0) echo "0. 退出" ;;
@@ -219,6 +221,7 @@ t() {
         ask_uninstall) echo "确定要卸载 DA-UI 容器与全局命令？[y/N]: " ;;
         ask_purge) echo "是否一并删除持久化数据（数据库、图库、配置与备份）？[y/N]: " ;;
         uninstall_done) echo "DA-UI 已完成卸载。" ;;
+        ask_upgrade_ver) echo "请输入目标版本号（如 v0.6.1，留空直接更新至最新 main）: " ;;
         press_enter) echo "按 Enter 返回主菜单..." ;;
         *) echo "${key}" ;;
       esac
@@ -227,7 +230,7 @@ t() {
       case "${key}" in
         err_root) echo "Please run da-ui as root (sudo da-ui)." ;;
         err_env) echo "Config file not found at ${ENV_FILE}. Please run install.sh first." ;;
-        title) echo "DA-UI Management Console" ;;
+        title) echo "DA-UI Management Console (${APP_VERSION})" ;;
         m1) echo "1. Show container status & health" ;;
         m2) echo "2. Follow live logs (Ctrl+C to exit)" ;;
         m3) echo "3. Start / Restart / Stop service" ;;
@@ -236,7 +239,7 @@ t() {
         m6) echo "6. Emergency reset Admin password & disable 2FA" ;;
         m7) echo "7. Create online SQLite hot backup snapshot" ;;
         m8) echo "8. Safely restore from backup snapshot" ;;
-        m9) echo "9. Run safe in-place upgrade" ;;
+        m9) echo "9. Upgrade / Switch version (min v0.6.1)" ;;
         m10) echo "10. Switch CLI menu language (繁/简/EN)" ;;
         m11) echo "11. Uninstall DA-UI" ;;
         m0) echo "0. Exit" ;;
@@ -260,6 +263,7 @@ t() {
         ask_uninstall) echo "Uninstall DA-UI containers and global command? [y/N]: " ;;
         ask_purge) echo "Also permanently delete persistent data (DB, uploads, .env, backups)? [y/N]: " ;;
         uninstall_done) echo "DA-UI has been uninstalled." ;;
+        ask_upgrade_ver) echo "Enter target version tag (e.g. v0.6.1, press Enter for latest main): " ;;
         press_enter) echo "Press Enter to return to menu..." ;;
         *) echo "${key}" ;;
       esac
@@ -268,7 +272,7 @@ t() {
       case "${key}" in
         err_root) echo "請使用 root 權限執行 da-ui 管理指令（sudo da-ui）。" ;;
         err_env) echo "找不到設定檔 ${ENV_FILE}，請先執行安裝腳本。" ;;
-        title) echo "DA-UI 終端機管理選單" ;;
+        title) echo "DA-UI 終端機管理選單 (${APP_VERSION})" ;;
         m1) echo "1. 檢視容器狀態與健康度" ;;
         m2) echo "2. 檢視即時運作日誌 (Ctrl+C 離開)" ;;
         m3) echo "3. 啟動 / 重啟 / 停止服務" ;;
@@ -277,7 +281,7 @@ t() {
         m6) echo "6. 緊急重置管理員密碼並關閉 2FA" ;;
         m7) echo "7. 建立 SQLite 線上熱備份快照" ;;
         m8) echo "8. 從歷史快照安全還原資料" ;;
-        m9) echo "9. 執行無損線上更新" ;;
+        m9) echo "9. 線上更新 / 切換指定版本（最低 v0.6.1）" ;;
         m10) echo "10. 切換管理選單語言 (繁/简/EN)" ;;
         m11) echo "11. 完整卸載 DA-UI" ;;
         m0) echo "0. 離開" ;;
@@ -301,6 +305,7 @@ t() {
         ask_uninstall) echo "確定要卸載 DA-UI 容器與全域指令？[y/N]: " ;;
         ask_purge) echo "是否一併永久刪除持久化資料（資料庫、圖庫、設定檔與備份）？[y/N]: " ;;
         uninstall_done) echo "DA-UI 已完成卸載。" ;;
+        ask_upgrade_ver) echo "請輸入目標版本號（如 v0.6.1，直接按 Enter 更新至最新 main）: " ;;
         press_enter) echo "按 Enter 返回主選單..." ;;
         *) echo "${key}" ;;
       esac
@@ -353,6 +358,8 @@ action_show_info() {
 
   echo ""
   echo -e "${CYAN}==============================================================${NC}"
+  echo "  Version          : ${APP_VERSION}"
+  echo "  GitHub Repo      : ${GITHUB_URL}"
   echo "  Install Dir      : ${INSTALL_DIR}"
   echo "  Proxy Mode       : ${mode:-caddy}"
   echo "  Domain           : https://${domain}"
@@ -537,7 +544,15 @@ action_restore() {
 }
 
 action_upgrade() {
-  bash "${INSTALL_DIR}/scripts/install.sh"
+  local target_ver="${1:-}"
+  if [[ -z "${target_ver}" && "${2:-}" == "interactive" ]]; then
+    read_tty "$(t ask_upgrade_ver)" target_ver
+  fi
+  if [[ -n "${target_ver}" ]]; then
+    bash "${INSTALL_DIR}/scripts/install.sh" "${target_ver}"
+  else
+    bash "${INSTALL_DIR}/scripts/install.sh"
+  fi
 }
 
 action_switch_lang() {
@@ -595,7 +610,7 @@ main() {
       start)   run_compose up -d; exit 0 ;;
       info)    action_show_info; exit 0 ;;
       backup)  action_backup; exit 0 ;;
-      update)  action_upgrade; exit 0 ;;
+      update)  action_upgrade "${2:-}"; exit 0 ;;
     esac
   fi
 
@@ -629,7 +644,7 @@ main() {
       6)  action_emergency_reset ;;
       7)  action_backup ;;
       8)  action_restore ;;
-      9)  action_upgrade ;;
+      9)  action_upgrade "" "interactive" ;;
       10) action_switch_lang ;;
       11) action_uninstall ;;
       0)  exit 0 ;;

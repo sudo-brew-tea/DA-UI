@@ -105,6 +105,12 @@ const SubApp = {
     if (!ok) return;
     this.overview = data;
     this.imgVer = Date.now();
+    if (data.version) {
+      const vb = document.getElementById('verBadge');
+      if (vb) vb.textContent = data.version;
+      const fv = document.getElementById('footerVer');
+      if (fv) fv.textContent = data.version;
+    }
 
     document.getElementById('loginBox').classList.add('hidden');
     document.getElementById('panelBox').classList.remove('hidden');
