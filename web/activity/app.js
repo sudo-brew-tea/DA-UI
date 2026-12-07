@@ -27,7 +27,10 @@ const ActApp = {
 
   async init() {
     await DAUI.initI18n('langMount', () => {
-      if (this.overview) this.renderSlot();
+      if (this.overview) {
+        this.renderSlot();
+        this.loadImages();
+      }
     });
 
     const { ok, data: cfg } = await DAUI.api('./api/config');
@@ -74,7 +77,7 @@ const ActApp = {
 
       document.getElementById('stateCard').classList.add('hidden');
       document.getElementById('remoteBox').classList.remove('hidden');
-      await this.loadOverview();
+      await Promise.all([this.loadOverview(), this.loadImages()]);
     } catch (err) {
       this.showState(DAUI.t('act_sdk_err'), String(err && err.message ? err.message : err));
     }
@@ -256,6 +259,117 @@ const ActApp = {
   async stopAll() {
     await DAUI.api('./api/presence/stop-all', { method: 'POST' });
     await this.loadOverview();
+  },
+
+  async loadImages() {
+    const { ok, data } = await DAUI.api('./api/images');
+    if (!ok) return;
+    const box = document.getElementById('actImgGallery');
+    if (!box) return;
+    box.innerHTML = '';
+    const imgs = data.images || [];
+    if (imgs.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = DAUI.t('act_img_gallery_empty');
+      box.appendChild(p);
+      return;
+    }
+    imgs.forEach(img => {
+      const tile = document.createElement('div');
+      tile.className = 'img-tile';
+      const elImg = document.createElement('img');
+      elImg.src = this.proxyAssetURL(img.url);
+      elImg.alt = 'img';
+      const nm = document.createElement('div');
+      nm.className = 'name';
+      nm.textContent = `${img.orig_name || img.filename} (${img.width}x${img.height})`;
+      const acts = document.createElement('div');
+      acts.className = 'row-actions';
+      acts.style.justifyContent = 'center';
+
+      const bL = document.createElement('button');
+      bL.type = 'button';
+      bL.className = 'sec sm';
+      bL.textContent = DAUI.t('sub_lib_set_large');
+      bL.onclick = () => this.applyLibImg('large', img.filename, img.url);
+      acts.appendChild(bL);
+
+      const bS = document.createElement('button');
+      bS.type = 'button';
+      bS.className = 'sec sm';
+      bS.textContent = DAUI.t('sub_lib_set_small');
+      bS.onclick = () => this.applyLibImg('small', img.filename, img.url);
+      acts.appendChild(bS);
+
+      tile.appendChild(elImg);
+      tile.appendChild(nm);
+      tile.appendChild(acts);
+      box.appendChild(tile);
+    });
+  },
+
+  applyLibImg(kind, filename, url) {
+    const inst = this.getInst();
+    if (!inst) return;
+    if (kind === 'large') {
+      inst.large_image = filename;
+      inst.large_image_url = url || ('/assets/png/' + filename);
+    } else {
+      inst.small_image = filename;
+      inst.small_image_url = url || ('/assets/png/' + filename);
+    }
+    this.imgVer = Date.now();
+    this.renderPreview();
+    DAUI.showMsg(document.getElementById('actImgMsg'), DAUI.t('act_img_applied_save'));
+  },
+
+  clearImg(kind) {
+    const inst = this.getInst();
+    if (!inst) return;
+    if (kind === 'large') {
+      inst.large_image = '';
+      inst.large_image_url = '';
+    } else {
+      inst.small_image = '';
+      inst.small_image_url = '';
+    }
+    this.imgVer = Date.now();
+    this.renderPreview();
+    DAUI.showMsg(document.getElementById('actImgMsg'), DAUI.t('act_img_applied_save'));
+  },
+
+  async uploadImg(kind) {
+    const msg = document.getElementById('actImgMsg');
+    const inp = document.getElementById('actImgFile');
+    const f = inp && inp.files[0];
+    if (!f) return DAUI.showMsg(msg, DAUI.t('msg_pick_img'), true);
+    const fd = new FormData();
+    fd.append('file', f);
+    const { ok, data } = await DAUI.api(
+      `./api/upload/image?slot=${this.currentSlot}&kind=${kind}`,
+      { method: 'POST', body: fd }
+    );
+    if (!ok) return DAUI.showMsg(msg, data.detail || DAUI.t('upload_failed'), true);
+    inp.value = '';
+    const inst = this.getInst();
+    if (inst && data.filename) {
+      if (kind === 'large') {
+        inst.large_image = data.filename;
+        inst.large_image_url = data.url || ('/assets/png/' + data.filename);
+      } else {
+        inst.small_image = data.filename;
+        inst.small_image_url = data.url || ('/assets/png/' + data.filename);
+      }
+    }
+    this.imgVer = Date.now();
+    this.renderPreview();
+    if (data.manual_mode) {
+      DAUI.showMsg(msg, DAUI.t('msg_img_manual') + data.full_url);
+    } else {
+      DAUI.showMsg(msg, data.synced ? DAUI.t('msg_img_synced') : DAUI.t('msg_img_applied'));
+    }
+    await this.loadImages();
   },
 };
 

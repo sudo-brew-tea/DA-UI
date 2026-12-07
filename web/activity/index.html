@@ -12,7 +12,7 @@
   <div class="topbar">
     <div class="brand">
       <span data-i18n="act_title">DA-UI 內嵌遙控器</span>
-      <span id="verBadge" class="badge">v0.6.1 (2026-12-07)</span>
+      <span id="verBadge" class="badge">v0.6.2 (2026-12-07)</span>
       <span id="actUserBadge" class="badge hidden"></span>
       <span id="actActiveBadge" class="badge live hidden">0/2</span>
     </div>
@@ -112,11 +112,27 @@
           <button class="ok" onclick="ActApp.saveSlot()" data-i18n="btn_save_slot">儲存並同步</button>
         </div>
       </div>
+
+      <div id="actImgBox" class="sec-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <h4 style="margin:0" data-i18n="act_img_title">更換封面圖與個人圖庫</h4>
+          <button type="button" class="sec sm" onclick="ActApp.loadImages()" data-i18n="reload">重新讀取</button>
+        </div>
+        <div id="actImgMsg" class="msg"></div>
+        <div class="row-actions">
+          <input id="actImgFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;max-width:220px">
+          <button type="button" class="sm" onclick="ActApp.uploadImg('large')" data-i18n="act_img_upload_large">上傳設為大圖</button>
+          <button type="button" class="sm" onclick="ActApp.uploadImg('small')" data-i18n="act_img_upload_small">上傳設為小圖</button>
+          <button type="button" class="sec sm" onclick="ActApp.clearImg('large')" data-i18n="act_img_clear_large">清空大圖</button>
+          <button type="button" class="sec sm" onclick="ActApp.clearImg('small')" data-i18n="act_img_clear_small">清空小圖</button>
+        </div>
+        <div id="actImgGallery" class="img-gallery"></div>
+      </div>
     </div>
   </div>
 
   <footer class="app-footer">
-    <span id="footerVer">DA-UI 0.6.1 (2026-12-07)</span>
+    <span id="footerVer">DA-UI 0.6.2 (2026-12-07)</span>
     <span>·</span>
     <span>AGPL-3.0</span>
     <span>·</span>

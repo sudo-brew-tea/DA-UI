@@ -55,6 +55,9 @@ func (a *App) registerSubpanelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/my/webhook", req(a.handleMyGetWebhook))
 	mux.HandleFunc("POST /api/my/webhook/rotate", req(a.handleMyRotateWebhook))
 	mux.HandleFunc("PATCH /api/my/webhook", req(a.handleMyPatchWebhook))
+
+	// 用戶自助修改本人密碼（不允許透過 ?slug= 跨帳號修改）
+	mux.HandleFunc("POST /api/my/password", a.Guard.LimitByIP("my_pw", 10, time.Minute, req(a.handleMyChangePassword)))
 }
 
 func (a *App) handleSubpanelPage(w http.ResponseWriter, r *http.Request) {
@@ -613,5 +616,58 @@ func (a *App) handleMyPatchWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	middleware.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+// ================= 用戶自助修改密碼 =================
+
+type changeMyPasswordReq struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (a *App) handleMyChangePassword(w http.ResponseWriter, r *http.Request) {
+	viewer := middleware.GetUser(r.Context())
+	if viewer == nil {
+		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		return
+	}
+	var req changeMyPasswordReq
+	if !decodeStrictJSON(w, r, &req) {
+		return
+	}
+	if !crypto.VerifyPassword(req.CurrentPassword, viewer.PasswordHash) {
+		middleware.WriteError(w, http.StatusUnauthorized, "目前密碼不正確")
+		return
+	}
+	if len(req.NewPassword) < 6 || len(req.NewPassword) > 128 || strings.ContainsRune(req.NewPassword, '\x00') {
+		middleware.WriteError(w, http.StatusBadRequest, "新密碼長度須為 6 ~ 128 字元且不可包含空字元")
+		return
+	}
+	if req.NewPassword == req.CurrentPassword {
+		middleware.WriteError(w, http.StatusBadRequest, "新密碼不可與目前密碼相同")
+		return
+	}
+
+	pwHash, err := crypto.HashPassword(req.NewPassword)
+	if err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	if _, err := a.Store.DB.Exec(
+		`UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?`,
+		pwHash, viewer.ID,
+	); err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+
+	a.Store.LogAudit(viewer.ID, viewer.Username, "user_change_password", viewer.Username, "self-service password updated", a.clientIP(r))
+
+	// 為目前瀏覽器重新簽發新版 Web Session Cookie，同時立即作廢其他裝置的舊 Session 與方案 B JWT
+	newTV := viewer.TokenVersion + 1
+	if tok, serr := a.Crypto.SignToken(viewer.ID, viewer.Role, newTV, "web", WebSessionTTL); serr == nil {
+		a.setSessionCookie(w, r, tok)
+	}
+	middleware.WriteJSON(w, http.StatusOK, map[string]string{"status": "password_updated"})
 }
 

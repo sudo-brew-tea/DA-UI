@@ -63,7 +63,7 @@ const SubApp = {
 
   switchSection(name, btn) {
     this.currentSection = name;
-    ['presets', 'images', 'schedules', 'webhook'].forEach(s => {
+    ['presets', 'images', 'schedules', 'webhook', 'account'].forEach(s => {
       document.getElementById('sec-' + s).classList.toggle('hidden', s !== name);
     });
     document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
@@ -71,6 +71,7 @@ const SubApp = {
     if (name === 'images') this.loadImages();
     if (name === 'schedules') this.loadSchedules();
     if (name === 'webhook') this.loadWebhook();
+    if (name === 'account') this.renderAccountSection();
   },
 
   getInst() {
@@ -134,6 +135,7 @@ const SubApp = {
     this.renderGlobalHeader();
     this.renderSlotTabs();
     this.renderCurrentSlot();
+    this.renderAccountSection();
   },
 
   renderSlotTabs() {
@@ -653,6 +655,35 @@ const SubApp = {
     await DAUI.api('/api/my/webhook' + this.qSlug(), { method: 'PATCH', json: { revoke: true } });
     document.getElementById('whNewKeyBox').classList.add('hidden');
     this.loadWebhook();
+  },
+
+  // ================= 帳號安全（自助改密碼） =================
+  renderAccountSection() {
+    if (!this.overview) return;
+    const isSelf = this.overview.is_self !== false;
+    const hint = document.getElementById('pwNotSelfHint');
+    const wrap = document.getElementById('pwSelfFormWrap');
+    if (hint) hint.classList.toggle('hidden', isSelf);
+    if (wrap) wrap.classList.toggle('hidden', !isSelf);
+  },
+
+  async changeMyPassword() {
+    const msg = document.getElementById('pwMsg');
+    const cur = document.getElementById('myCurPw').value;
+    const nw = document.getElementById('myNewPw').value;
+    const cf = document.getElementById('myConfirmPw').value;
+    if (nw.length < 6) return DAUI.showMsg(msg, DAUI.t('sub_pw_too_short'), true);
+    if (nw !== cf) return DAUI.showMsg(msg, DAUI.t('sub_pw_mismatch'), true);
+
+    const { ok, data } = await DAUI.api('/api/my/password', {
+      method: 'POST',
+      json: { current_password: cur, new_password: nw },
+    });
+    if (!ok) return DAUI.showMsg(msg, data.detail || DAUI.t('action_failed'), true);
+    document.getElementById('myCurPw').value = '';
+    document.getElementById('myNewPw').value = '';
+    document.getElementById('myConfirmPw').value = '';
+    DAUI.showMsg(msg, DAUI.t('sub_pw_ok'));
   },
 };
 

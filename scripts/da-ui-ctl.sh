@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 DA-UI Contributors
 #
-# DA-UI v0.6.1 (2026-12-07) 互動式終端管理選單（支援繁體中文 / 简体中文 / English）
+# DA-UI v0.6.2 (2026-12-07) 互動式終端管理選單（支援繁體中文 / 简体中文 / English）
 
 set -euo pipefail
 
-APP_VERSION="DA-UI 0.6.1 (2026-12-07)"
+APP_VERSION="DA-UI 0.6.2 (2026-12-07)"
 GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
 INSTALL_DIR="${DAUI_INSTALL_DIR:-/opt/da-ui}"
 ENV_FILE="${INSTALL_DIR}/.env"

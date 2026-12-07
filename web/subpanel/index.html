@@ -12,7 +12,7 @@
   <div class="topbar">
     <div class="brand">
       <span data-i18n="sub_title">DA-UI 用戶小後臺</span>
-      <span id="verBadge" class="badge">v0.6.1 (2026-12-07)</span>
+      <span id="verBadge" class="badge">v0.6.2 (2026-12-07)</span>
       <span id="slugBadge" class="badge"></span>
       <span id="activeBadge" class="badge live hidden">0/2</span>
     </div>
@@ -61,6 +61,7 @@
       <button class="tab" onclick="SubApp.switchSection('images', this)" data-i18n="tab_images">個人圖片庫</button>
       <button class="tab" onclick="SubApp.switchSection('schedules', this)" data-i18n="tab_schedules">時段自動排程</button>
       <button class="tab" onclick="SubApp.switchSection('webhook', this)" data-i18n="tab_webhook">Webhook 自動化</button>
+      <button class="tab" onclick="SubApp.switchSection('account', this)" data-i18n="tab_account">帳號安全</button>
     </div>
 
     <!-- Section 1: 4 Presets -->
@@ -323,10 +324,39 @@
         <pre id="whCurlExample" class="code-view"></pre>
       </div>
     </div>
+
+    <!-- Section 5: Account Security (Self-Service Password Change) -->
+    <div id="sec-account" class="card hidden">
+      <h3 data-i18n="sub_pw_title">修改我的登入密碼</h3>
+      <p id="pwNotSelfHint" class="warn-box hidden" data-i18n="sub_pw_not_self">目前管理員正在檢視其他用戶的小後臺；如需替該帳號重設密碼，請返回管理員大後臺操作。</p>
+      <div id="pwSelfFormWrap">
+        <p class="muted" data-i18n="sub_pw_desc">修改密碼後，本瀏覽器會自動維持登入，其餘裝置的舊 Session 與方案 B 遙控權杖會立即失效。</p>
+        <div id="pwMsg" class="msg"></div>
+        <form onsubmit="event.preventDefault(); SubApp.changeMyPassword();">
+          <div class="grid">
+            <div>
+              <label data-i18n="sub_pw_cur">目前密碼</label>
+              <input id="myCurPw" type="password" autocomplete="current-password" required>
+            </div>
+            <div>
+              <label data-i18n="sub_pw_new">新密碼（至少 6 碼）</label>
+              <input id="myNewPw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+            </div>
+            <div>
+              <label data-i18n="sub_pw_confirm">確認新密碼</label>
+              <input id="myConfirmPw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+            </div>
+          </div>
+          <div class="row-actions" style="margin-top:14px">
+            <button type="submit" class="ok" data-i18n="sub_pw_btn">更新我的密碼</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <footer class="app-footer">
-    <span id="footerVer">DA-UI 0.6.1 (2026-12-07)</span>
+    <span id="footerVer">DA-UI 0.6.2 (2026-12-07)</span>
     <span>·</span>
     <span>AGPL-3.0</span>
     <span>·</span>

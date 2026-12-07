@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +18,10 @@ import (
 	"github.com/sudo-brew-tea/DA-UI/internal/crypto"
 )
 
-const TotalPresetSlots = 4
+const (
+	TotalPresetSlots     = 4
+	CurrentSchemaVersion = 1
+)
 
 type Store struct {
 	DB   *sql.DB
@@ -209,7 +213,72 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("資料庫遷移失敗 (%s): %w", q[:minInt(len(q), 60)], err)
 		}
 	}
+	return s.ensureSchemaVersion()
+}
+
+// GetMeta 讀取 meta 鍵值表項目；若鍵值不存在回傳 sql.ErrNoRows。
+func (s *Store) GetMeta(key string) (string, error) {
+	var val string
+	err := s.DB.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&val)
+	return val, err
+}
+
+// SetMeta 原子寫入或更新 meta 鍵值表項目。
+func (s *Store) SetMeta(key, value string) error {
+	_, err := s.DB.Exec(`
+		INSERT INTO meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		key, value,
+	)
+	return err
+}
+
+// SchemaVersion 回傳目前資料庫紀錄的結構版本號（未標記時回傳 0）。
+func (s *Store) SchemaVersion() (int, error) {
+	raw, err := s.GetMeta("schema_version")
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	v, perr := strconv.Atoi(strings.TrimSpace(raw))
+	if perr != nil || v < 0 {
+		return 0, fmt.Errorf("無效的資料庫 schema_version：%q", raw)
+	}
+	return v, nil
+}
+
+// ensureSchemaVersion 驗證並執行遞增式資料庫無損遷移，同時防止跨不相容 Schema 降級造成損毀。
+func (s *Store) ensureSchemaVersion() error {
+	cur, err := s.SchemaVersion()
+	if err != nil {
+		return err
+	}
+	if cur == 0 {
+		// 全新資料庫或由 v0.6.0 / v0.6.1 升級上來的既有資料庫（基礎表結構即為 v1）
+		return s.SetMeta("schema_version", strconv.Itoa(CurrentSchemaVersion))
+	}
+	if cur > CurrentSchemaVersion {
+		return fmt.Errorf("資料庫結構版本 (v%d) 高於目前程式支援上限 (v%d)，為防資料損毀已中止啟動，請升級 DA-UI 或從對應版本快照還原", cur, CurrentSchemaVersion)
+	}
+	for v := cur; v < CurrentSchemaVersion; v++ {
+		if err := s.applyMigration(v); err != nil {
+			return fmt.Errorf("執行資料庫結構遷移 v%d -> v%d 失敗: %w", v, v+1, err)
+		}
+		if err := s.SetMeta("schema_version", strconv.Itoa(v+1)); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// applyMigration 供未來 v0.7+ 新增欄位或資料表時按版本遞增擴充（每個 case 皆具單步冪等性）。
+func (s *Store) applyMigration(fromVersion int) error {
+	switch fromVersion {
+	default:
+		return nil
+	}
 }
 
 // EnsureAdmin 確保系統存在管理員帳號；首次啟動若未提供帳密則自動生成隨機高強度憑證。

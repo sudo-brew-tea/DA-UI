@@ -253,6 +253,7 @@ type OverviewResponse struct {
 	Username               string             `json:"username"`
 	Role                   string             `json:"role"`
 	ViewerRole             string             `json:"viewer_role"`
+	IsSelf                 bool               `json:"is_self"`
 	AuthScope              string             `json:"auth_scope"`
 	Slug                   string             `json:"slug"`
 	Domain                 string             `json:"domain"`
@@ -331,6 +332,7 @@ func (a *App) buildOverview(ctx context.Context, viewer, target *db.User) (*Over
 		Username:              target.Username,
 		Role:                  target.Role,
 		ViewerRole:            viewer.Role,
+		IsSelf:                viewer.ID == target.ID,
 		AuthScope:             scope,
 		Slug:                  target.Slug,
 		Domain:                a.Cfg.Env.Domain,
