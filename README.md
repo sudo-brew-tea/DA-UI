@@ -86,11 +86,13 @@ cp .env.example .env && chmod 600 .env
 mkdir -p data uploads portal caddy_data caddy_config
 chown -R 10001:10001 data uploads portal
 
-# Mode A: Built-in Caddy Auto HTTPS (ports 80 & 443)
-docker compose up -d --build
+# Mode A: Built-in Caddy Auto HTTPS (ports 80 & 443) — pulls prebuilt GHCR amd64/arm64 image (~10s)
+docker compose pull && docker compose up -d
 
 # Mode B: Behind existing Nginx / Traefik (binds 127.0.0.1:20960)
-docker compose -f docker-compose.proxy.yml up -d --build
+docker compose -f docker-compose.proxy.yml pull && docker compose -f docker-compose.proxy.yml up -d
+
+# (Optional) Build from source locally instead of pulling GHCR: add `--build` to `up -d`
 ```
 
 ---

@@ -95,18 +95,16 @@ chown -R 10001:10001 data uploads portal
 ```
 
 
-4. 選擇反代模式啟動：
+4. 選擇反代模式啟動（預設直接從 GHCR 拉取 `linux/amd64` / `linux/arm64` 預編譯映像，免本機編譯約 10 秒啟動；如需從原始碼自行編譯，於 `up -d` 後加 `--build`）：
 * **內建 Caddy 自動簽發 HTTPS（佔用 80 / 443）**：
 ```bash
-docker compose up -d --build
-
+docker compose pull && docker compose up -d
 ```
 
 
 * **對接外部 Nginx / Traefik（僅綁定本機埠 `127.0.0.1:20960`）**：
 ```bash
-docker compose -f docker-compose.proxy.yml up -d --build
-
+docker compose -f docker-compose.proxy.yml pull && docker compose -f docker-compose.proxy.yml up -d
 ```
 
 

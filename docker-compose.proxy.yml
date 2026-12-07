@@ -1,12 +1,13 @@
 # 適用於 80/443 已被 Nginx、Traefik 或其他服務佔用的主機（不啟動內建 Caddy）
-# 啟動指令：docker compose -f docker-compose.proxy.yml up -d --build
+# 啟動指令（優先拉取 GHCR 預編譯映像）：docker compose -f docker-compose.proxy.yml pull && docker compose -f docker-compose.proxy.yml up -d
+# 若需由本地原始碼自行編譯：docker compose -f docker-compose.proxy.yml up -d --build
 
 services:
   da-ui:
     build:
       context: .
       dockerfile: Dockerfile
-    image: da-ui:0.6.1
+    image: ${DAUI_IMAGE:-ghcr.io/sudo-brew-tea/da-ui:latest}
     container_name: da-ui
     restart: unless-stopped
     env_file:

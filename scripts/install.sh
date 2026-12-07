@@ -12,6 +12,7 @@ set -euo pipefail
 APP_VERSION="DA-UI 0.6.1 (2026-12-07)"
 MIN_TARGET_VERSION="0.6.1"
 GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
+GHCR_IMAGE_REPO="ghcr.io/sudo-brew-tea/da-ui"
 INSTALL_DIR="${DAUI_INSTALL_DIR:-/opt/da-ui}"
 REPO_URL="${DAUI_REPO_URL:-https://github.com/sudo-brew-tea/DA-UI.git}"
 REPO_BRANCH="${DAUI_REPO_BRANCH:-main}"
@@ -30,6 +31,7 @@ LANG_CODE="zh-TW"
 IS_UPGRADE="false"
 IS_DOWNGRADE="false"
 USE_LOCAL="false"
+FORCE_BUILD="false"
 GENERATED_MASTER_KEY="false"
 BACKUP_DIR=""
 CURRENT_INSTALLED_VER=""
@@ -78,7 +80,10 @@ msg() {
         err_admin_pass) echo "密码长度至少 6 位，且不可包含空格、引号或 $ 符号。" ;;
         ask_tz) echo "请输入默认时区（用于定时排程）" ;;
         gen_master_ok) echo "已自动生成 256-bit 安全加密主密钥 (DAUI_MASTER_KEY) 并写入 .env。" ;;
-        building_wait) echo "首次构建需打包 Discord SDK 并编译 Go 静态二进制文件，约需 1~3 分钟，请稍候..." ;;
+        building_wait) echo "正在本地打包 Discord SDK 并编译 Go 静态二进制文件，约需 1~3 分钟，请稍候..." ;;
+        pulling_image) echo "正在从 GHCR 拉取预编译多架构 Docker 镜像（免本地编译，约需 10 秒）..." ;;
+        pull_ok) echo "预编译镜像拉取成功，正在启动容器..." ;;
+        pull_fallback_build) echo "未能拉取 GHCR 预编译镜像（可能尚未公开或网络受限），自动切换为本地源码编译模式..." ;;
         health_wait) echo "等待 DA-UI 容器通过健康检查..." ;;
         health_ok) echo "DA-UI 容器运行正常（健康检查已通过）" ;;
         health_warn) echo "容器已启动，但尚未在超时内返回健康状态，请运行 da-ui 查看日志。" ;;
@@ -150,7 +155,10 @@ msg() {
         err_admin_pass) echo "Password must be at least 6 characters and cannot contain spaces, quotes, or $." ;;
         ask_tz) echo "Enter default timezone (for scheduled presence rules)" ;;
         gen_master_ok) echo "Auto-generated 256-bit encryption master key (DAUI_MASTER_KEY) and saved to .env." ;;
-        building_wait) echo "First build bundles the Discord SDK and compiles the static Go binary (~1-3 min)..." ;;
+        building_wait) echo "Building Discord SDK and static Go binary locally (~1-3 min)..." ;;
+        pulling_image) echo "Pulling prebuilt multi-arch Docker image from GHCR (~10s, zero local compile)..." ;;
+        pull_ok) echo "Prebuilt image pulled successfully! Starting container(s)..." ;;
+        pull_fallback_build) echo "Unable to pull prebuilt GHCR image (package may be private or unreachable); falling back to local source build..." ;;
         health_wait) echo "Waiting for DA-UI container healthcheck..." ;;
         health_ok) echo "DA-UI container is healthy and running!" ;;
         health_warn) echo "Container started, but healthcheck did not pass within timeout. Run 'da-ui' to inspect logs." ;;
@@ -223,7 +231,10 @@ msg() {
         err_admin_pass) echo "密碼長度至少 6 碼，且不可包含空格、引號或 $ 符號。" ;;
         ask_tz) echo "請輸入預設時區（供時段排程使用）" ;;
         gen_master_ok) echo "已自動生成 256-bit 安全加密主金鑰 (DAUI_MASTER_KEY) 並寫入 .env。" ;;
-        building_wait) echo "首次建置需打包 Discord SDK 並編譯 Go 靜態執行檔，約需 1~3 分鐘，請稍候..." ;;
+        building_wait) echo "正在本機打包 Discord SDK 並編譯 Go 靜態執行檔，約需 1~3 分鐘，請稍候..." ;;
+        pulling_image) echo "正在從 GHCR 拉取預編譯多架構 Docker 映像（免本機編譯，約需 10 秒）..." ;;
+        pull_ok) echo "預編譯映像拉取成功，正在啟動容器..." ;;
+        pull_fallback_build) echo "無法拉取 GHCR 預編譯映像（可能尚未設為公開或網路受限），自動切換為本機原始碼編譯模式..." ;;
         health_wait) echo "等待 DA-UI 容器通過健康檢查..." ;;
         health_ok) echo "DA-UI 容器運行正常（健康檢查已通過）" ;;
         health_warn) echo "容器已啟動，但尚未在逾時內通過健康檢查，請執行 da-ui 檢視日誌。" ;;
@@ -863,6 +874,14 @@ prepare_directories() {
   chmod 700 "${INSTALL_DIR}/backups"
 }
 
+resolve_target_image() {
+  if [[ "${REPO_BRANCH}" == "main" || "${REPO_BRANCH}" == "latest" ]]; then
+    printf '%s:latest' "${GHCR_IMAGE_REPO}"
+  else
+    printf '%s:%s' "${GHCR_IMAGE_REPO}" "${REPO_BRANCH}"
+  fi
+}
+
 start_containers() {
   echo -e "\n${BLUE}$(msg step_compose)${NC}"
   local env_file="${INSTALL_DIR}/.env"
@@ -871,6 +890,22 @@ start_containers() {
   if [[ -z "${proxy_mode}" ]]; then proxy_mode="caddy"; fi
   local cfile
   cfile="$(compose_file_for_mode "${proxy_mode}")"
+  local target_image
+  target_image="$(resolve_target_image)"
+  set_env_kv "${env_file}" "DAUI_IMAGE" "${target_image}"
+
+  if [[ "${USE_LOCAL}" != "true" && "${FORCE_BUILD}" != "true" ]]; then
+    echo -e "  -> ${CYAN}$(msg pulling_image) (${target_image})${NC}"
+    if (cd "${INSTALL_DIR}" && docker compose -f "${cfile}" --env-file "${env_file}" pull da-ui); then
+      echo -e "  -> ${GREEN}$(msg pull_ok)${NC}"
+      (
+        cd "${INSTALL_DIR}"
+        docker compose -f "${cfile}" --env-file "${env_file}" up -d --no-build
+      )
+      return 0
+    fi
+    echo -e "  -> ${YELLOW}$(msg pull_fallback_build)${NC}"
+  fi
 
   echo -e "  -> ${CYAN}$(msg building_wait)${NC}"
   (
@@ -1047,6 +1082,7 @@ main() {
   for arg in "$@"; do
     case "${arg}" in
       --local) USE_LOCAL="true" ;;
+      --build) FORCE_BUILD="true" ;;
       -*) ;;
       *)
         if [[ -n "${arg}" ]]; then

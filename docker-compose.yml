@@ -1,14 +1,15 @@
 # 啟動前請確保資料掛載目錄歸屬非 root 容器用戶（UID 10001）：
 #   mkdir -p data uploads portal caddy_data caddy_config
 #   chown -R 10001:10001 data uploads portal
-# 啟動指令：docker compose up -d --build
+# 啟動指令（優先拉取 GHCR 預編譯映像）：docker compose pull && docker compose up -d
+# 若需由本地原始碼自行編譯：docker compose up -d --build
 
 services:
   da-ui:
     build:
       context: .
       dockerfile: Dockerfile
-    image: da-ui:0.6.1
+    image: ${DAUI_IMAGE:-ghcr.io/sudo-brew-tea/da-ui:latest}
     container_name: da-ui
     restart: unless-stopped
     env_file:

@@ -92,15 +92,15 @@ mkdir -p data uploads portal caddy_data caddy_config
 chown -R 10001:10001 data uploads portal
 ```
 
-4. 选择反代模式启动：
+4. 选择反代模式启动（默认直接从 GHCR 拉取 `linux/amd64` / `linux/arm64` 预编译镜像，免本地编译约 10 秒启动；如需从源码自行编译，在 `up -d` 后加 `--build`）：
 * **内置 Caddy 自动签发 HTTPS（占用 80 / 443）**：
 ```bash
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 * **对接外部 Nginx / Traefik（仅绑定本地端口 `127.0.0.1:20960`）**：
 ```bash
-docker compose -f docker-compose.proxy.yml up -d --build
+docker compose -f docker-compose.proxy.yml pull && docker compose -f docker-compose.proxy.yml up -d
 ```
 
 外部 Nginx 只需将 `proxy_pass http://127.0.0.1:20960;` 并传入 `X-Forwarded-Proto $scheme;` 与 `X-Real-IP $remote_addr;` 即可。
