@@ -19,6 +19,18 @@
 
 ---
 
+## Interface Preview
+
+| User Workbench & Live Discord Card | Admin Console (4-Tab Dashboard) |
+| :---: | :---: |
+| ![User Workbench](docs/images/subpanel-desktop.jpg) | ![Admin Console](docs/images/admin-desktop.jpg) |
+| *4 preset slots, live Discord profile card synthesis & mobile mode* | *4×2 live KPIs, 10-item checklist, user management & TOTP 2FA* |
+
+> [!NOTE]
+> **Screenshot Disclaimer**: To avoid exposing personal account data, real domain names, or live deployments, the screenshots above were captured from standalone AI-sanitized demo HTML pages rather than a live production instance. Any minor mixed-language labels or visual quirks visible in these preview mockups are **not** bugs in the actual DA-UI codebase.
+
+---
+
 ## Key Features
 
 * **Zero Local IPC, 24/7 Cloud Keepalive**: Powered by Discord Headless Sessions API with **±15% randomized heartbeat jitter** and automatic **HTTP 429 `Retry-After` backoff**.
