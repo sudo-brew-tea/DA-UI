@@ -93,3 +93,45 @@ func TestComputeNextPushEpochJitterBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractDiscordProfile(t *testing.T) {
+	me := map[string]any{
+		"username":     "stockandme",
+		"global_name":  "StockAndME",
+		"avatar":       "a_123456",
+		"banner":       "b_987654",
+		"accent_color": float64(5793266),
+		"public_flags": float64(4194368),
+		"avatar_decoration_data": map[string]any{
+			"asset": "a_deco_neon",
+		},
+		"primary_guild": map[string]any{
+			"tag": "DAUI",
+		},
+	}
+	prof := extractDiscordProfile(me)
+	if prof.Username != "stockandme" || prof.Banner != "b_987654" || prof.AccentColor != 5793266 ||
+		prof.PublicFlags != 4194368 || prof.DecoAsset != "a_deco_neon" || prof.ClanTag != "DAUI" {
+		t.Fatalf("unexpected extracted profile: %+v", prof)
+	}
+}
+
+func TestValidateImageRefBlocksHTMLInjectChars(t *testing.T) {
+	if got, err := ValidateImageRef("https://cdn.example.com/cover.png?v=1"); err != nil || got == "" {
+		t.Fatalf("expected valid external URL to pass, got %q err=%v", got, err)
+	}
+	if got, err := ValidateImageRef("0123456789abcdef0123456789abcdef.png"); err != nil || got == "" {
+		t.Fatalf("expected valid local PNG name to pass, got %q err=%v", got, err)
+	}
+	badURLs := []string{
+		`https://example.com/a"onerror="alert(1)`,
+		`https://example.com/a'onerror='alert(1)`,
+		`https://example.com/<script>alert(1)</script>`,
+		`https://example.com/a>b`,
+	}
+	for _, u := range badURLs {
+		if _, err := ValidateImageRef(u); err == nil {
+			t.Fatalf("expected dangerous image URL %q to be rejected", u)
+		}
+	}
+}

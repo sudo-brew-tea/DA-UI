@@ -20,7 +20,7 @@ import (
 
 const (
 	TotalPresetSlots     = 4
-	CurrentSchemaVersion = 1
+	CurrentSchemaVersion = 2
 )
 
 type Store struct {
@@ -149,6 +149,11 @@ func (s *Store) migrate() error {
 			discord_username TEXT NOT NULL,
 			discord_global_name TEXT NOT NULL DEFAULT '',
 			discord_avatar TEXT NOT NULL DEFAULT '',
+			discord_banner TEXT NOT NULL DEFAULT '',
+			discord_accent_color INTEGER NOT NULL DEFAULT 0,
+			discord_public_flags INTEGER NOT NULL DEFAULT 0,
+			discord_deco_asset TEXT NOT NULL DEFAULT '',
+			discord_clan_tag TEXT NOT NULL DEFAULT '',
 			access_token_enc TEXT NOT NULL,
 			refresh_token_enc TEXT NOT NULL,
 			token_expires_at INTEGER NOT NULL,
@@ -256,8 +261,8 @@ func (s *Store) ensureSchemaVersion() error {
 		return err
 	}
 	if cur == 0 {
-		// 全新資料庫或由 v0.6.0 / v0.6.1 升級上來的既有資料庫（基礎表結構即為 v1）
-		return s.SetMeta("schema_version", strconv.Itoa(CurrentSchemaVersion))
+		// 全新資料庫或由 v0.6.0 / v0.6.1 升級上來的既有資料庫：從 v1 起依序跑冪等遷移至最新版
+		cur = 1
 	}
 	if cur > CurrentSchemaVersion {
 		return fmt.Errorf("資料庫結構版本 (v%d) 高於目前程式支援上限 (v%d)，為防資料損毀已中止啟動，請升級 DA-UI 或從對應版本快照還原", cur, CurrentSchemaVersion)
@@ -270,12 +275,51 @@ func (s *Store) ensureSchemaVersion() error {
 			return err
 		}
 	}
-	return nil
+	return s.SetMeta("schema_version", strconv.Itoa(CurrentSchemaVersion))
 }
 
-// applyMigration 供未來 v0.7+ 新增欄位或資料表時按版本遞增擴充（每個 case 皆具單步冪等性）。
+// ensureColumn 以 PRAGMA table_info 冪等補齊指定資料表缺少的欄位。
+func (s *Store) ensureColumn(table, col, colDef string) error {
+	rows, err := s.DB.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	exists := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if serr := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); serr == nil && strings.EqualFold(name, col) {
+			exists = true
+		}
+	}
+	_ = rows.Close()
+	if exists {
+		return nil
+	}
+	_, err = s.DB.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col + ` ` + colDef)
+	return err
+}
+
+// applyMigration 按版本遞增執行無損遷移（每個 case 皆具單步冪等性）。
 func (s *Store) applyMigration(fromVersion int) error {
 	switch fromVersion {
+	case 1:
+		// v1 -> v2 (v0.7.0): 為 discord_bindings 補齊真實名片外觀欄位（皆來自現有 /users/@me 回應）
+		cols := [][2]string{
+			{"discord_banner", "TEXT NOT NULL DEFAULT ''"},
+			{"discord_accent_color", "INTEGER NOT NULL DEFAULT 0"},
+			{"discord_public_flags", "INTEGER NOT NULL DEFAULT 0"},
+			{"discord_deco_asset", "TEXT NOT NULL DEFAULT ''"},
+			{"discord_clan_tag", "TEXT NOT NULL DEFAULT ''"},
+		}
+		for _, c := range cols {
+			if err := s.ensureColumn("discord_bindings", c[0], c[1]); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		return nil
 	}

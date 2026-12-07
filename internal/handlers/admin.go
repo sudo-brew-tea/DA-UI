@@ -63,20 +63,32 @@ func (a *App) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	_ = a.Store.DB.QueryRow(`SELECT COUNT(*) FROM schedules WHERE enabled = 1`).Scan(&totalSchedules)
 
 	cfg := a.Cfg.Get()
+	admin := middleware.GetUser(r.Context())
+	totpOn := admin != nil && admin.TOTPEnabled
+	schemaVer, _ := a.Store.SchemaVersion()
+	defPNGURL := ""
+	if cfg.Site.DefaultPNG != "" {
+		defPNGURL = "/assets/png/" + cfg.Site.DefaultPNG
+	}
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{
-		"version":          config.AppVersion,
-		"domain":           a.Cfg.Env.Domain,
-		"admin_path":       a.Cfg.AdminPath(),
-		"portal_file":      a.Cfg.Env.PortalFile,
-		"master_key_src":   a.Crypto.KeySource,
-		"uptime_sec":       int64(time.Since(a.StartedAt).Seconds()),
-		"total_users":      totalUsers,
-		"bound_users":      boundUsers,
-		"active_instances": activeInstances,
-		"total_images":     totalImages,
-		"active_schedules": totalSchedules,
-		"rule_a_enabled":   cfg.DiscordReserved.RuleAWebLinking,
-		"rule_b_enabled":   cfg.DiscordReserved.RuleBEmbeddedActivity,
+		"version":             config.AppVersion,
+		"schema_version":      schemaVer,
+		"domain":              a.Cfg.Env.Domain,
+		"admin_path":          a.Cfg.AdminPath(),
+		"portal_file":         a.Cfg.Env.PortalFile,
+		"master_key_src":      a.Crypto.KeySource,
+		"uptime_sec":          int64(time.Since(a.StartedAt).Seconds()),
+		"total_users":         totalUsers,
+		"bound_users":         boundUsers,
+		"active_instances":    activeInstances,
+		"total_images":        totalImages,
+		"active_schedules":    totalSchedules,
+		"rule_a_enabled":      cfg.DiscordReserved.RuleAWebLinking,
+		"rule_b_enabled":      cfg.DiscordReserved.RuleBEmbeddedActivity,
+		"discord_creds_ready": cfg.DiscordReserved.ClientID != "" && cfg.DiscordReserved.ClientSecret != "",
+		"totp_enabled":        totpOn,
+		"default_png":         cfg.Site.DefaultPNG,
+		"default_png_url":     defPNGURL,
 	})
 }
 
@@ -178,7 +190,7 @@ func (a *App) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	password, err := cleanStrictText(req.Password, 128, "password", false)
-	if err != nil || len(password) < 6 {
+	if err != nil || len([]rune(password)) < 6 {
 		middleware.WriteError(w, http.StatusBadRequest, "密碼長度至少 6 字元")
 		return
 	}
@@ -232,6 +244,7 @@ type patchUserReq struct {
 	Password        *string `json:"password"`
 	AllowShowJSON   *bool   `json:"allow_show_json"`
 	AllowManualJSON *bool   `json:"allow_manual_json"`
+	Reset2FA        *bool   `json:"reset_2fa"`
 }
 
 func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
@@ -286,7 +299,7 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 
 	if req.Password != nil && strings.TrimSpace(*req.Password) != "" {
 		pw, perr := cleanStrictText(*req.Password, 128, "password", false)
-		if perr != nil || len(pw) < 6 {
+		if perr != nil || len([]rune(pw)) < 6 {
 			middleware.WriteError(w, http.StatusBadRequest, "新密碼長度至少 6 字元")
 			return
 		}
@@ -302,6 +315,15 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 		}
 		bumpTok = true
 		changes = append(changes, "password=updated")
+	}
+
+	if req.Reset2FA != nil && *req.Reset2FA {
+		if _, rerr := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 0, totp_secret_enc = '' WHERE id = ?`, uid); rerr != nil {
+			a.handleServiceErr(w, rerr)
+			return
+		}
+		bumpTok = true
+		changes = append(changes, "totp=reset")
 	}
 
 	if bumpTok {
@@ -655,7 +677,8 @@ func (a *App) handleAdmin2FADisable(w http.ResponseWriter, r *http.Request) {
 		middleware.WriteError(w, http.StatusBadRequest, "目前尚未啟用 2FA")
 		return
 	}
-	if !crypto.VerifyPassword(req.Password, admin.PasswordHash) {
+	curPass, perr := cleanStrictText(req.Password, 128, "password", false)
+	if perr != nil || !crypto.VerifyPassword(curPass, admin.PasswordHash) {
 		middleware.WriteError(w, http.StatusUnauthorized, "管理員密碼錯誤")
 		return
 	}

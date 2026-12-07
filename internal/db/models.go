@@ -63,16 +63,21 @@ type UserInstance struct {
 }
 
 type DiscordBinding struct {
-	UserID            int64  `json:"user_id"`
-	DiscordUserID     string `json:"discord_user_id"`
-	DiscordUsername   string `json:"discord_username"`
-	DiscordGlobalName string `json:"discord_global_name"`
-	DiscordAvatar     string `json:"discord_avatar"`
-	AccessTokenEnc    string `json:"-"`
-	RefreshTokenEnc   string `json:"-"`
-	TokenExpiresAt    int64  `json:"token_expires_at"`
-	LastError         string `json:"last_error"`
-	BoundAt           string `json:"bound_at"`
+	UserID             int64  `json:"user_id"`
+	DiscordUserID      string `json:"discord_user_id"`
+	DiscordUsername    string `json:"discord_username"`
+	DiscordGlobalName  string `json:"discord_global_name"`
+	DiscordAvatar      string `json:"discord_avatar"`
+	DiscordBanner      string `json:"discord_banner"`
+	DiscordAccentColor int    `json:"discord_accent_color"`
+	DiscordPublicFlags int    `json:"discord_public_flags"`
+	DiscordDecoAsset   string `json:"discord_deco_asset"`
+	DiscordClanTag     string `json:"discord_clan_tag"`
+	AccessTokenEnc     string `json:"-"`
+	RefreshTokenEnc    string `json:"-"`
+	TokenExpiresAt     int64  `json:"token_expires_at"`
+	LastError          string `json:"last_error"`
+	BoundAt            string `json:"bound_at"`
 }
 
 type OAuthState struct {

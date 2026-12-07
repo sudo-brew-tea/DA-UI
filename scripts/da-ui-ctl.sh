@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 DA-UI Contributors
 #
-# DA-UI v0.6.2 (2026-12-07) 互動式終端管理選單（支援繁體中文 / 简体中文 / English）
+# DA-UI v0.7.0 (2026-12-07) 互動式終端管理選單（支援繁體中文 / 简体中文 / English）
 
 set -euo pipefail
 
-APP_VERSION="DA-UI 0.6.2 (2026-12-07)"
+APP_VERSION="DA-UI 0.7.0 (2026-12-07)"
 GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
 INSTALL_DIR="${DAUI_INSTALL_DIR:-/opt/da-ui}"
 ENV_FILE="${INSTALL_DIR}/.env"
@@ -545,14 +545,25 @@ action_restore() {
 
 action_upgrade() {
   local target_ver="${1:-}"
-  if [[ -z "${target_ver}" && "${2:-}" == "interactive" ]]; then
+  local mode="${2:-}"
+  if [[ -z "${target_ver}" && "${mode}" == "interactive" ]]; then
     read_tty "$(t ask_upgrade_ver)" target_ver
   fi
+  local rc=0
   if [[ -n "${target_ver}" ]]; then
-    bash "${INSTALL_DIR}/scripts/install.sh" "${target_ver}"
+    DAUI_AUTO_LANG=1 DAUI_CLI_LANG="${LANG_CODE}" bash "${INSTALL_DIR}/scripts/install.sh" "${target_ver}" || rc=$?
   else
-    bash "${INSTALL_DIR}/scripts/install.sh"
+    DAUI_AUTO_LANG=1 DAUI_CLI_LANG="${LANG_CODE}" bash "${INSTALL_DIR}/scripts/install.sh" || rc=$?
   fi
+  if [[ "${mode}" == "interactive" ]]; then
+    if [[ "${rc}" -eq 0 && -x /usr/local/bin/da-ui ]]; then
+      local dummy=""
+      read_tty "\n$(t press_enter)" dummy
+      exec /usr/local/bin/da-ui
+    fi
+    return 0
+  fi
+  return "${rc}"
 }
 
 action_switch_lang() {

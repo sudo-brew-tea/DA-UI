@@ -125,6 +125,7 @@ const ActApp = {
       btn.onclick = () => {
         this.currentSlot = inst.slot_index;
         DAUI.showMsg(document.getElementById('actMsg'), '');
+        DAUI.showMsg(document.getElementById('actImgMsg'), '');
         this.renderTabs();
         this.renderSlot();
       };
@@ -224,7 +225,8 @@ const ActApp = {
   async startSlot() {
     const msg = document.getElementById('actMsg');
     if (this.overview && this.overview.active_count >= 1) {
-      if (!confirm(DAUI.t('dual_confirm'))) return;
+      const yes = await DAUI.confirm(DAUI.t('btn_start'), DAUI.t('dual_confirm'), { btnClass: 'warn' });
+      if (!yes) return;
     }
     const { ok, data } = await DAUI.api(`./api/instances/${this.currentSlot}/start`, { method: 'POST' });
     if (!ok) return DAUI.showMsg(msg, data.detail || DAUI.t('action_failed'), true);

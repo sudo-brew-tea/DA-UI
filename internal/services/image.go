@@ -62,7 +62,7 @@ func ValidateImageRef(ref string) (string, error) {
 	if len(ref) > MaxExternalURLLen {
 		return "", fmt.Errorf("外部圖片網址過長（上限 %d 字元）", MaxExternalURLLen)
 	}
-	if strings.ContainsRune(ref, '\x00') || strings.ContainsAny(ref, " \t\r\n") {
+	if strings.ContainsRune(ref, '\x00') || strings.ContainsAny(ref, " \t\r\n\"'<>") {
 		return "", errors.New("外部圖片網址包含非法字元")
 	}
 	u, err := url.Parse(ref)

@@ -270,6 +270,7 @@ type OverviewResponse struct {
 	TargetAllowManualJSON  bool               `json:"target_allow_manual_json"`
 	WebhookEnabled         bool               `json:"webhook_enabled"`
 	WebhookKeyPrefix       string             `json:"webhook_key_prefix"`
+	TOTPEnabled            bool               `json:"totp_enabled"`
 	Discord                *db.DiscordBinding `json:"discord"`
 	Instances              []InstanceView     `json:"instances"`
 }
@@ -349,6 +350,7 @@ func (a *App) buildOverview(ctx context.Context, viewer, target *db.User) (*Over
 		TargetAllowManualJSON: target.AllowManualJSON,
 		WebhookEnabled:        target.WebhookEnabled,
 		WebhookKeyPrefix:      target.WebhookKeyPrefix,
+		TOTPEnabled:           target.TOTPEnabled,
 		Discord:               binding,
 		Instances:             views,
 	}, nil

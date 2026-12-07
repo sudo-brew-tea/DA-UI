@@ -8,363 +8,516 @@
   <link rel="stylesheet" href="/static/shared/style.css">
 </head>
 <body>
-<div class="wrap mid">
-  <div class="topbar">
-    <div class="brand">
-      <span data-i18n="sub_title">DA-UI 用戶小後臺</span>
-      <span id="verBadge" class="badge">v0.6.2 (2026-12-07)</span>
-      <span id="slugBadge" class="badge"></span>
-      <span id="activeBadge" class="badge live hidden">0/2</span>
-    </div>
-    <div class="topbar-right">
-      <div id="langMount"></div>
-      <button id="logoutBtn" class="sec hidden" onclick="SubApp.logout()" data-i18n="logout">登出</button>
-    </div>
-  </div>
-
-  <div id="loginBox" class="card" style="max-width:440px;margin:40px auto">
-    <h2 data-i18n="sub_login">小後臺登入</h2>
-    <div id="loginMsg" class="msg"></div>
-    <form onsubmit="event.preventDefault(); SubApp.login();">
-      <label data-i18n="username">帳號</label>
-      <input id="uUser" type="text" autocomplete="username" required>
-      <label data-i18n="password">密碼</label>
-      <input id="uPass" type="password" autocomplete="current-password" required>
-      <div id="uTotpWrap" class="hidden">
-        <label data-i18n="totp_code">兩步驟驗證碼 (6 位數 2FA)</label>
-        <input id="uTotp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+<div id="viewportStage">
+  <div id="appShell" class="mode-desktop">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-mark"><span class="logo-d">D</span><span class="logo-a">A</span><span class="logo-ui">-UI</span></span>
+        <span id="slugBadge" class="brand-sub"></span>
+        <span id="verBadge" class="badge brand-ver">v0.7.0 (2026-12-07)</span>
+        <span id="activeBadge" class="badge live hidden">0/2 LIVE</span>
       </div>
-      <div style="margin-top:14px"><button type="submit" data-i18n="login">登入</button></div>
-    </form>
-  </div>
-
-  <div id="panelBox" class="hidden">
-    <div id="topBanner" class="msg"></div>
-
-    <div class="card">
-      <h3 data-i18n="sub_dc_card_title">Discord 綁定與全域控制</h3>
-      <p class="muted" id="dcBindStatus">Loading...</p>
-      <p class="muted"><span data-i18n="sub_account_lbl">帳號：</span><code id="ownerText"></code>｜<span data-i18n="sub_publink_lbl">公開頁：</span><code id="pubLinkText"></code></p>
-      <div id="dcGlobalMsg" class="msg"></div>
-      <div class="row-actions" style="margin-top:10px">
-        <button class="dc" id="btnBindDc" onclick="SubApp.bindDiscord()" data-i18n="btn_bind_dc">連結 Discord 帳號</button>
-        <button class="ok" id="copyPubBtn" data-i18n="sub_copy_pub">複製公開連結</button>
-        <button class="sec" id="copySubBtn" data-i18n="sub_copy_sub">複製本小後臺</button>
-        <button class="danger hidden" id="btnStopAll" onclick="SubApp.stopAll()" data-i18n="btn_stop_all">一鍵停止全部推播</button>
-        <button class="sec hidden" id="btnUnbindDc" onclick="SubApp.unbindDiscord()" data-i18n="btn_unbind_dc">解除 Discord 綁定</button>
+      <div class="topbar-right">
+        <div id="langMount"></div>
+        <button type="button" id="modeBtn" class="mode-btn hidden" onclick="SubApp.toggleMode()"></button>
+        <button type="button" id="logoutBtn" class="sec sm hidden" onclick="SubApp.logout()" data-i18n="logout">登出</button>
       </div>
-      <div class="warn-box" data-i18n="multi_warn">風險警告：同時推播兩個可能會出錯。</div>
-    </div>
+    </header>
 
-    <div class="tabs">
-      <button class="tab active" onclick="SubApp.switchSection('presets', this)" data-i18n="tab_presets">4 組預設檔</button>
-      <button class="tab" onclick="SubApp.switchSection('images', this)" data-i18n="tab_images">個人圖片庫</button>
-      <button class="tab" onclick="SubApp.switchSection('schedules', this)" data-i18n="tab_schedules">時段自動排程</button>
-      <button class="tab" onclick="SubApp.switchSection('webhook', this)" data-i18n="tab_webhook">Webhook 自動化</button>
-      <button class="tab" onclick="SubApp.switchSection('account', this)" data-i18n="tab_account">帳號安全</button>
-    </div>
-
-    <!-- Section 1: 4 Presets -->
-    <div id="sec-presets" class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-        <h3 style="margin:0" data-i18n="sub_slot_switch_title">預設檔切換（4 組獨立配置）</h3>
-        <span class="muted" id="slotSummaryText"></span>
-      </div>
-      <div class="slot-tabs" id="slotTabs"></div>
-
-      <div class="sec-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-          <div>
-            <strong id="curSlotHeading">預設檔 #1</strong>
-            <span id="curSlotLiveBadge" class="badge live hidden">LIVE</span>
-            <span id="curSlotManualBadge" class="badge warn hidden">Manual JSON</span>
-            <div class="muted" id="curSlotPushInfo" style="margin-top:4px"></div>
+    <!-- Login View -->
+    <div id="loginBox" class="main-content">
+      <div class="card" style="max-width:440px;margin:32px auto">
+        <h2 data-i18n="sub_login">小後臺登入</h2>
+        <div id="loginMsg" class="msg"></div>
+        <form onsubmit="event.preventDefault(); SubApp.login();">
+          <label data-i18n="username">帳號</label>
+          <input id="uUser" type="text" autocomplete="username" required>
+          <label data-i18n="password">密碼</label>
+          <input id="uPass" type="password" autocomplete="current-password" required>
+          <div id="uTotpWrap" class="hidden">
+            <label data-i18n="totp_code">兩步驟驗證碼 (6 位數 2FA)</label>
+            <input id="uTotp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
           </div>
-          <div class="row-actions">
-            <button class="ok hidden" id="btnStartPush" onclick="SubApp.startSlot()" data-i18n="btn_start">開始推播此預設檔</button>
-            <button class="sec hidden" id="btnSyncPush" onclick="SubApp.syncSlot()" data-i18n="btn_sync">立即同步更新</button>
-            <button class="sec hidden" id="btnRecreatePush" onclick="SubApp.recreateSlot()" data-i18n="btn_recreate">強制重建會話</button>
-            <button class="danger hidden" id="btnStopPush" onclick="SubApp.stopSlot()" data-i18n="btn_stop">停止推播</button>
-          </div>
-        </div>
-        <div id="dcActionMsg" class="msg"></div>
-
-        <div class="preview-card">
-          <div class="thumb-wrap">
-            <img id="pvLargeImg" class="thumb hidden" alt="large">
-            <div id="pvLargeEmpty" class="thumb empty">PNG</div>
-            <img id="pvSmallImg" class="small-thumb hidden" alt="small">
-          </div>
-          <div style="flex:1;min-width:0">
-            <div class="preview-meta" id="pvTopMeta"></div>
-            <div class="preview-title" id="pvTitle"></div>
-            <div class="preview-sub" id="pvDetails"></div>
-            <div class="preview-sub" id="pvState"></div>
-            <div class="preview-meta" id="pvExtra"></div>
-            <div id="pvButtons" class="row-actions" style="margin-top:8px"></div>
-          </div>
-        </div>
-      </div>
-
-      <div id="saveMsg" class="msg"></div>
-
-      <div id="presetFormRoot">
-        <div class="sec-box">
-          <h4 data-i18n="sub_sec1_title">1. 基本顯示、計時器與隊伍人數</h4>
-          <div class="grid">
-            <div><label data-i18n="sub_lbl_profile_name">預設檔名稱</label><input id="fProfileName" type="text" maxlength="32"></div>
-            <div><label data-i18n="sub_lbl_title">主標題（必填）</label><input id="fTitle" type="text" maxlength="128" oninput="SubApp.renderPreview()"></div>
-            <div>
-              <label data-i18n="sub_lbl_type">活動類型</label>
-              <select id="fType" onchange="SubApp.renderPreview()">
-                <option value="0" data-i18n="type_0">正在玩 (Playing)</option>
-                <option value="2" data-i18n="type_2">正在聽 (Listening)</option>
-                <option value="3" data-i18n="type_3">正在看 (Watching)</option>
-                <option value="5" data-i18n="type_5">正在競爭 (Competing)</option>
-              </select>
-            </div>
-            <div>
-              <label data-i18n="sub_lbl_platform">顯示平台 (Platform)</label>
-              <select id="fPlatform" onchange="SubApp.renderPreview()">
-                <option value="desktop">desktop</option>
-                <option value="ps5">ps5</option>
-                <option value="xbox">xbox</option>
-                <option value="ios">ios</option>
-                <option value="android">android</option>
-                <option value="ps4">ps4</option>
-                <option value="samsung">samsung</option>
-              </select>
-            </div>
-            <div>
-              <label data-i18n="sub_lbl_display_type">成員欄優先顯示 (status_display_type)</label>
-              <select id="fDisplayType">
-                <option value="0" data-i18n="sub_sdt_0">0 - 預設主標題</option>
-                <option value="1" data-i18n="sub_sdt_1">1 - 第二行副標 (State)</option>
-                <option value="2" data-i18n="sub_sdt_2">2 - 第一行副標 (Details)</option>
-              </select>
-            </div>
-            <div>
-              <label data-i18n="sub_lbl_timer_mode">計時器模式</label>
-              <select id="fTimerMode" onchange="SubApp.toggleTimerInputs(); SubApp.renderPreview()">
-                <option value="elapsed" data-i18n="sub_tm_elapsed">經過時間（從推播起算）</option>
-                <option value="countdown" data-i18n="sub_tm_countdown">倒數計時（至指定結束時間）</option>
-                <option value="custom_start" data-i18n="sub_tm_custom_start">自訂開始時間</option>
-                <option value="none" data-i18n="sub_tm_none">不顯示計時器</option>
-              </select>
-            </div>
-            <div id="wrapCustomStart" class="hidden"><label data-i18n="sub_lbl_custom_start">自訂開始時間</label><input id="fCustomStart" type="datetime-local"></div>
-            <div id="wrapCountdownEnd" class="hidden"><label data-i18n="sub_lbl_countdown_end">倒數結束時間</label><input id="fCountdownEnd" type="datetime-local"></div>
-            <div><label data-i18n="sub_lbl_party_size">隊伍目前人數（0 = 關閉）</label><input id="fPartySize" type="number" min="0" max="999" oninput="SubApp.renderPreview()"></div>
-            <div><label data-i18n="sub_lbl_party_max">隊伍人數上限（例如 4）</label><input id="fPartyMax" type="number" min="0" max="999" oninput="SubApp.renderPreview()"></div>
-          </div>
-          <div style="margin-top:12px">
-            <label class="inline"><input id="fEnabled" type="checkbox"> <span data-i18n="sub_chk_enabled">啟用此預設檔</span></label>
-          </div>
-        </div>
-
-        <div class="sec-box">
-          <h4 data-i18n="sub_sec2_title">2. 副標文字與點擊導航連結（https:// 或 http://）</h4>
-          <div class="grid-2">
-            <div><label data-i18n="sub_lbl_details">第一行副標 (Details)</label><input id="fDetails" type="text" maxlength="128" oninput="SubApp.renderPreview()"></div>
-            <div><label data-i18n="sub_lbl_details_url">Details 點擊網址 (details_url)</label><input id="fDetailsUrl" type="text" maxlength="256" placeholder="https://..."></div>
-            <div><label data-i18n="sub_lbl_state">第二行副標 (State)</label><input id="fState" type="text" maxlength="128" oninput="SubApp.renderPreview()"></div>
-            <div><label data-i18n="sub_lbl_state_url">State 點擊網址 (state_url)</label><input id="fStateUrl" type="text" maxlength="256" placeholder="https://..."></div>
-          </div>
-        </div>
-
-        <div class="sec-box">
-          <h4 data-i18n="sub_sec3_title">3. 底部互動導航按鈕（最多 2 顆，好友視角可點擊）</h4>
-          <div class="grid-2">
-            <div><label data-i18n="sub_lbl_btn1_label">按鈕 1 文字 (最多 32 字)</label><input id="fBtn1Label" type="text" maxlength="32" oninput="SubApp.renderPreview()"></div>
-            <div><label data-i18n="sub_lbl_btn1_url">按鈕 1 導航網址</label><input id="fBtn1Url" type="text" maxlength="256" placeholder="https://..." oninput="SubApp.renderPreview()"></div>
-            <div><label data-i18n="sub_lbl_btn2_label">按鈕 2 文字 (最多 32 字)</label><input id="fBtn2Label" type="text" maxlength="32" oninput="SubApp.renderPreview()"></div>
-            <div><label data-i18n="sub_lbl_btn2_url">按鈕 2 導航網址</label><input id="fBtn2Url" type="text" maxlength="256" placeholder="https://..." oninput="SubApp.renderPreview()"></div>
-          </div>
-        </div>
-
-        <div class="sec-box">
-          <h4 data-i18n="sub_sec4_title">4. 大封面圖與右下角小頭像（支援 PNG / JPG / WebP 上傳轉檔，或填外部 HTTPS 圖床網址）</h4>
-          <div id="pngMsg" class="msg"></div>
-          <div class="grid-2">
-            <div style="border:1px solid #1e293b;border-radius:8px;padding:12px">
-              <strong data-i18n="sub_large_img_title">大封面圖 (Large Image)</strong>
-              <label data-i18n="sub_lbl_img_ref">圖片檔名或外部 HTTPS 網址</label>
-              <input id="fLargeImg" type="text" maxlength="300" data-i18n-ph="sub_ph_img_ref" placeholder="上傳自動填入，或貼上 https://..." oninput="SubApp.renderPreview()">
-              <div class="row-actions" style="margin-top:8px">
-                <input id="uLargeFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;max-width:210px">
-                <button type="button" class="sm" onclick="SubApp.uploadSlotImg('large')" data-i18n="sub_btn_upload_apply">上傳套用</button>
-                <button type="button" class="sec sm" onclick="SubApp.clearSlotImg('large')" data-i18n="clear">清空</button>
-              </div>
-              <label data-i18n="sub_lbl_large_text">大圖懸停文字 (large_text)</label><input id="fLargeText" type="text" maxlength="128">
-              <label data-i18n="sub_lbl_large_url">大圖點擊網址 (large_url)</label><input id="fLargeUrl" type="text" maxlength="256" placeholder="https://...">
-            </div>
-
-            <div style="border:1px solid #1e293b;border-radius:8px;padding:12px">
-              <strong data-i18n="sub_small_img_title">右下角圓形小頭像 (Small Image)</strong>
-              <label data-i18n="sub_lbl_img_ref">圖片檔名或外部 HTTPS 網址</label>
-              <input id="fSmallImg" type="text" maxlength="300" data-i18n-ph="sub_ph_img_ref" placeholder="上傳自動填入，或貼上 https://..." oninput="SubApp.renderPreview()">
-              <div class="row-actions" style="margin-top:8px">
-                <input id="uSmallFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;max-width:210px">
-                <button type="button" class="sm" onclick="SubApp.uploadSlotImg('small')" data-i18n="sub_btn_upload_apply">上傳套用</button>
-                <button type="button" class="sec sm" onclick="SubApp.clearSlotImg('small')" data-i18n="clear">清空</button>
-              </div>
-              <label data-i18n="sub_lbl_small_text">小頭像懸停文字 (small_text)</label><input id="fSmallText" type="text" maxlength="128">
-              <label data-i18n="sub_lbl_small_url">小頭像點擊網址 (small_url)</label><input id="fSmallUrl" type="text" maxlength="256" placeholder="https://...">
-            </div>
-          </div>
-        </div>
-
-        <div id="manualLockedHint" class="sec-box hidden">
-          <span class="muted" data-i18n="sub_manual_locked_hint">提示：此一般用戶帳號尚未開啟「純手動配置」權限。如需替其使用純手動 JSON，請回大後臺將該帳號的「手動：開」打開。</span>
-        </div>
-
-        <div id="manualJsonCard" class="sec-box hidden">
-          <h4 data-i18n="sub_sec5_title">5. 純手動 JSON 配置（最高權限）</h4>
-          <p class="muted" data-i18n="sub_sec5_desc">勾選後直接以 JSON 推播（強制鎖定 application_id 與 8 KB 防溢出上限）。</p>
-          <div class="row-actions" style="margin:8px 0">
-            <label class="inline" style="color:#fcd34d"><input id="fManualMode" type="checkbox"> <span data-i18n="sub_chk_manual_mode">啟用純手動 JSON 配置模式</span></label>
-            <button type="button" class="sec sm" onclick="SubApp.fillManualTemplate()" data-i18n="sub_btn_gen_manual_tpl">從表單產生 JSON 範本</button>
-          </div>
-          <textarea id="fManualJson" class="code" spellcheck="false"></textarea>
-        </div>
-
-        <div id="sourceViewCard" class="sec-box hidden">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <h4 style="margin:0" data-i18n="sub_src_title">設定檔源碼（目前生效之 Activity JSON）</h4>
-            <button type="button" class="sec sm" onclick="DAUI.copyText(document.getElementById('sourceCodeView').textContent, this)" data-i18n="sub_btn_copy_src">複製源碼</button>
-          </div>
-          <pre id="sourceCodeView" class="code-view"></pre>
-        </div>
-
-        <div class="row-actions" style="margin-top:16px">
-          <button class="ok" onclick="SubApp.saveSlot()" data-i18n="btn_save_slot">儲存本預設檔設定</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Section 2: Personal Image Library -->
-    <div id="sec-images" class="card hidden">
-      <h3 data-i18n="sub_lib_title">個人圖片庫（跨預設檔重複套用，上限 30 張）</h3>
-      <div id="libMsg" class="msg"></div>
-      <div class="row-actions">
-        <input id="libUploadFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto">
-        <button onclick="SubApp.uploadToLib()" data-i18n="sub_lib_upload_btn">上傳圖片至圖庫</button>
-      </div>
-      <div id="imgGallery" class="img-gallery"></div>
-    </div>
-
-    <!-- Section 3: Schedules -->
-    <div id="sec-schedules" class="card hidden">
-      <h3 data-i18n="sub_sch_title">時段排程自動切換（最多 20 筆）</h3>
-      <div id="schMsg" class="msg"></div>
-      <div class="sec-box">
-        <div class="grid">
-          <div><label data-i18n="sub_sch_name">規則名稱</label><input id="sName" type="text" maxlength="40" data-i18n-ph="sub_sch_name_ph" placeholder="例如：晚上切遊戲"></div>
-          <div><label data-i18n="sub_sch_time">觸發時間 (24 小時制)</label><input id="sTime" type="time" value="20:00"></div>
-          <div><label data-i18n="sub_sch_tz">時區 (IANA)</label><input id="sTz" type="text" value="Asia/Taipei"></div>
-          <div>
-            <label data-i18n="sub_sch_action">執行動作</label>
-            <select id="sAction">
-              <option value="start_exclusive" data-i18n="sub_sch_act_excl">獨佔切換並啟動指定預設檔</option>
-              <option value="start_slot" data-i18n="sub_sch_act_start">疊加啟動指定預設檔</option>
-              <option value="stop_slot" data-i18n="sub_sch_act_stop">停止指定預設檔</option>
-              <option value="stop_all" data-i18n="sub_sch_act_stopall">停止全部推播</option>
-            </select>
-          </div>
-          <div>
-            <label data-i18n="sub_sch_slot">目標預設檔</label>
-            <select id="sSlot">
-              <option value="1">#1</option>
-              <option value="2">#2</option>
-              <option value="3">#3</option>
-              <option value="4">#4</option>
-            </select>
-          </div>
-        </div>
-        <label data-i18n="sub_sch_days">生效星期（0=週日 ~ 6=週六）</label>
-        <div class="day-checks" id="sDays">
-          <label class="inline"><input type="checkbox" value="1" checked> <span data-i18n="day_1">週一</span></label>
-          <label class="inline"><input type="checkbox" value="2" checked> <span data-i18n="day_2">週二</span></label>
-          <label class="inline"><input type="checkbox" value="3" checked> <span data-i18n="day_3">週三</span></label>
-          <label class="inline"><input type="checkbox" value="4" checked> <span data-i18n="day_4">週四</span></label>
-          <label class="inline"><input type="checkbox" value="5" checked> <span data-i18n="day_5">週五</span></label>
-          <label class="inline"><input type="checkbox" value="6" checked> <span data-i18n="day_6">週六</span></label>
-          <label class="inline"><input type="checkbox" value="0" checked> <span data-i18n="day_0">週日</span></label>
-        </div>
-        <div class="row-actions" style="margin-top:12px">
-          <button class="ok" onclick="SubApp.createSchedule()" data-i18n="sub_sch_add_btn">新增排程規則</button>
-        </div>
-      </div>
-      <div style="overflow-x:auto;margin-top:14px">
-        <table>
-          <thead><tr><th data-i18n="sub_sch_th_name">名稱</th><th data-i18n="sub_sch_th_time">時間 / 時區</th><th data-i18n="sub_sch_th_days">星期</th><th data-i18n="sub_sch_th_action">動作</th><th data-i18n="sub_sch_th_status">狀態</th><th data-i18n="adm_th_actions">操作</th></tr></thead>
-          <tbody id="schRows"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Section 4: Personal Webhook API -->
-    <div id="sec-webhook" class="card hidden">
-      <h3 data-i18n="sub_wh_title">個人 Webhook / API Key（支援 iOS 捷徑、OBS、Home Assistant）</h3>
-      <div id="whMsg" class="msg"></div>
-      <p class="muted"><span data-i18n="sub_wh_endpoint_lbl">端點網址：</span><code id="whEndpoint"></code></p>
-      <p class="muted"><span data-i18n="sub_wh_key_lbl">目前金鑰狀態：</span><code id="whPrefix" data-i18n="sub_wh_not_gen">尚未產生</code>｜<span data-i18n="sub_wh_status_lbl">啟用狀態：</span><strong id="whStatusText">-</strong></p>
-      <div id="whNewKeyBox" class="warn-box hidden">
-        <strong data-i18n="sub_wh_new_key_warn">新 API Key（僅顯示這一次，請立即複製保存）：</strong><br>
-        <code id="whNewKeyVal"></code>
-        <button class="sec sm" style="margin-left:8px" onclick="DAUI.copyText(document.getElementById('whNewKeyVal').textContent, this)" data-i18n="sub_wh_copy_key">複製金鑰</button>
-      </div>
-      <div class="row-actions" style="margin-top:10px">
-        <button class="ok" onclick="SubApp.rotateWebhook()" data-i18n="sub_wh_rotate_btn">產生 / 重置 API Key</button>
-        <button class="sec" id="whToggleBtn" onclick="SubApp.toggleWebhook()" data-i18n="sub_wh_toggle_btn">切換啟用</button>
-        <button class="danger" onclick="SubApp.revokeWebhook()" data-i18n="sub_wh_revoke_btn">註銷金鑰</button>
-      </div>
-      <div class="sec-box">
-        <h4 data-i18n="sub_wh_curl_title">呼叫範例 (cURL)</h4>
-        <pre id="whCurlExample" class="code-view"></pre>
-      </div>
-    </div>
-
-    <!-- Section 5: Account Security (Self-Service Password Change) -->
-    <div id="sec-account" class="card hidden">
-      <h3 data-i18n="sub_pw_title">修改我的登入密碼</h3>
-      <p id="pwNotSelfHint" class="warn-box hidden" data-i18n="sub_pw_not_self">目前管理員正在檢視其他用戶的小後臺；如需替該帳號重設密碼，請返回管理員大後臺操作。</p>
-      <div id="pwSelfFormWrap">
-        <p class="muted" data-i18n="sub_pw_desc">修改密碼後，本瀏覽器會自動維持登入，其餘裝置的舊 Session 與方案 B 遙控權杖會立即失效。</p>
-        <div id="pwMsg" class="msg"></div>
-        <form onsubmit="event.preventDefault(); SubApp.changeMyPassword();">
-          <div class="grid">
-            <div>
-              <label data-i18n="sub_pw_cur">目前密碼</label>
-              <input id="myCurPw" type="password" autocomplete="current-password" required>
-            </div>
-            <div>
-              <label data-i18n="sub_pw_new">新密碼（至少 6 碼）</label>
-              <input id="myNewPw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
-            </div>
-            <div>
-              <label data-i18n="sub_pw_confirm">確認新密碼</label>
-              <input id="myConfirmPw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
-            </div>
-          </div>
-          <div class="row-actions" style="margin-top:14px">
-            <button type="submit" class="ok" data-i18n="sub_pw_btn">更新我的密碼</button>
-          </div>
+          <div class="mt-3"><button type="submit" class="w-full" data-i18n="login">登入</button></div>
         </form>
       </div>
     </div>
-  </div>
 
-  <footer class="app-footer">
-    <span id="footerVer">DA-UI 0.6.2 (2026-12-07)</span>
-    <span>·</span>
-    <span>AGPL-3.0</span>
-    <span>·</span>
-    <a href="https://github.com/sudo-brew-tea/DA-UI" target="_blank" rel="noopener noreferrer">GitHub: https://github.com/sudo-brew-tea/DA-UI</a>
-  </footer>
+    <!-- Authenticated User Workbench -->
+    <div id="panelBox" class="hidden" style="display:flex;flex-direction:column;flex:1">
+      <!-- Desktop 5 Horizontal Tabs -->
+      <nav class="main-nav">
+        <button type="button" class="nav-tab active" data-dtab="presets" onclick="SubApp.setDesktopTab('presets')" data-i18n="tab_presets">4 組預設檔</button>
+        <button type="button" class="nav-tab" data-dtab="images" onclick="SubApp.setDesktopTab('images')" data-i18n="tab_images">個人圖片庫</button>
+        <button type="button" class="nav-tab" data-dtab="schedules" onclick="SubApp.setDesktopTab('schedules')" data-i18n="tab_schedules">時段自動排程</button>
+        <button type="button" class="nav-tab" data-dtab="webhook" onclick="SubApp.setDesktopTab('webhook')" data-i18n="tab_webhook">Webhook 自動化</button>
+        <button type="button" class="nav-tab" data-dtab="account" onclick="SubApp.setDesktopTab('account')" data-i18n="tab_account_2fa">帳號安全 &amp; 2FA</button>
+      </nav>
+
+      <main class="main-content">
+        <div id="topBanner" class="msg"></div>
+
+        <!-- SECTION: PRESETS (Desktop 2-Col Split / Mobile Preview & Edit) -->
+        <section id="sec-presets">
+          <div class="desktop-split">
+            <!-- LEFT COLUMN -->
+            <div id="leftWorkbench">
+              <!-- Mobile-only Preview Card Mount -->
+              <div id="mobilePreviewBlock" class="hidden mb-3">
+                <div class="card" style="padding:14px">
+                  <div class="flex items-center justify-between wrap-flex gap-2 mb-2">
+                    <strong style="font-size:13.5px" data-i18n="pv_heading">即時 Discord 名片合成預覽</strong>
+                    <div class="flex gap-1">
+                      <button type="button" id="btnPerspSelfM" class="sec xs" onclick="SubApp.setPerspective('self')" data-i18n="persp_self">本人視角</button>
+                      <button type="button" id="btnPerspFriendM" class="xs" onclick="SubApp.setPerspective('friend')" data-i18n="persp_friend">好友視角</button>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between wrap-flex gap-2 mb-2">
+                    <div class="flex gap-1 items-center">
+                      <select class="lang-sel pv-theme-sel" onchange="SubApp.setPreviewTheme(this.value)">
+                        <option value="dark">Dark</option>
+                        <option value="onyx">Onyx</option>
+                        <option value="light">Light</option>
+                      </select>
+                      <select class="lang-sel pv-status-sel" onchange="SubApp.setPreviewStatus(this.value)">
+                        <option value="online">🟢 Online</option>
+                        <option value="idle">🟡 Idle</option>
+                        <option value="dnd">🔴 DND</option>
+                        <option value="invisible">⚫ Offline</option>
+                      </select>
+                    </div>
+                    <button type="button" class="sec xs hidden btn-refresh-dc" onclick="SubApp.refreshDiscordProfile()" data-i18n="btn_refresh_dc">🔄 同步名片</button>
+                  </div>
+                  <div id="mobilePreviewErr" class="err-box hidden"></div>
+                  <div id="mobileCardMount"></div>
+                </div>
+              </div>
+
+              <!-- Discord Binding & Global Controls -->
+              <div id="dcBindCard" class="card">
+                <div class="card-title">
+                  <span data-i18n="sub_dc_card_title">Discord 綁定與全域控制</span>
+                  <span class="muted" id="slotSummaryText"></span>
+                </div>
+                <p class="muted" id="dcBindStatus" style="margin:0 0 6px">Loading...</p>
+                <p class="muted" style="margin:0 0 8px"><span data-i18n="sub_account_lbl">帳號：</span><code id="ownerText"></code>｜<span data-i18n="sub_publink_lbl">公開頁：</span><code id="pubLinkText"></code></p>
+                <div id="dcGlobalMsg" class="msg"></div>
+                <div class="row-actions">
+                  <button type="button" class="dc sm" id="btnBindDc" onclick="SubApp.bindDiscord()" data-i18n="btn_bind_dc">連結 Discord 帳號</button>
+                  <button type="button" class="sec sm hidden btn-refresh-dc" onclick="SubApp.refreshDiscordProfile()" data-i18n="btn_refresh_dc">🔄 同步名片</button>
+                  <button type="button" class="ok sm" id="copyPubBtn" data-i18n="sub_copy_pub">複製公開連結</button>
+                  <button type="button" class="sec sm" id="copySubBtn" data-i18n="sub_copy_sub">複製本小後臺</button>
+                  <button type="button" class="danger sm hidden" id="btnStopAll" onclick="SubApp.stopAll()" data-i18n="btn_stop_all">一鍵停止全部推播</button>
+                  <button type="button" class="sec sm hidden" id="btnUnbindDc" onclick="SubApp.unbindDiscord()" data-i18n="btn_unbind_dc">解除 Discord 綁定</button>
+                </div>
+              </div>
+
+              <!-- 4-Slot Switcher & Remote Controls -->
+              <div id="remoteControlsCard" class="card">
+                <div class="card-title">
+                  <span data-i18n="sub_slot_switch_title">預設檔切換（4 組獨立配置）</span>
+                  <span id="curSlotLiveBadge" class="badge live hidden">LIVE</span>
+                </div>
+                <div class="slot-grid" id="slotTabs"></div>
+                <div class="sec-box">
+                  <div class="flex items-center justify-between wrap-flex gap-2">
+                    <div>
+                      <strong id="curSlotHeading">#1</strong>
+                      <span id="curSlotManualBadge" class="badge warn hidden">Manual JSON</span>
+                      <div class="muted mt-1" id="curSlotPushInfo"></div>
+                    </div>
+                    <div class="row-actions">
+                      <button type="button" class="ok sm hidden" id="btnStartPush" onclick="SubApp.startSlot()" data-i18n="btn_start">開始推播此預設檔</button>
+                      <button type="button" class="sec sm hidden" id="btnSyncPush" onclick="SubApp.syncSlot()" data-i18n="btn_sync">立即同步更新</button>
+                      <button type="button" class="sec sm hidden" id="btnRecreatePush" onclick="SubApp.recreateSlot()" data-i18n="btn_recreate">強制重建會話</button>
+                      <button type="button" class="danger sm hidden" id="btnStopPush" onclick="SubApp.stopSlot()" data-i18n="btn_stop">停止推播</button>
+                    </div>
+                  </div>
+                  <div id="dcActionMsg" class="msg"></div>
+                  <div id="slotLastErrBox" class="err-box hidden"></div>
+                  <div class="warn-box" style="margin-bottom:0" data-i18n="multi_warn">風險警告：同時推播兩個可能會出錯。</div>
+                </div>
+              </div>
+
+              <!-- Preset Editor Accordions -->
+              <div id="presetFormRoot">
+                <div id="saveMsg" class="msg"></div>
+
+                <!-- Accordion 1: Basic, Timer & Party -->
+                <div class="acc-item open">
+                  <button type="button" class="acc-head" onclick="SubApp.toggleAcc(this)">
+                    <span data-i18n="sub_sec1_title">1. 基本顯示、計時器與隊伍人數</span>
+                    <span class="acc-chevron">▾</span>
+                  </button>
+                  <div class="acc-body">
+                    <div class="grid-2">
+                      <div><label data-i18n="sub_lbl_profile_name">預設檔名稱</label><input id="fProfileName" type="text" maxlength="32"></div>
+                      <div><label data-i18n="sub_lbl_title">主標題（必填）</label><input id="fTitle" type="text" maxlength="128" oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div>
+                        <label data-i18n="sub_lbl_type">活動類型</label>
+                        <select id="fType" onchange="SubApp.schedulePreviewUpdate()">
+                          <option value="0" data-i18n="type_0">正在玩 (Playing)</option>
+                          <option value="2" data-i18n="type_2">正在聽 (Listening)</option>
+                          <option value="3" data-i18n="type_3">正在看 (Watching)</option>
+                          <option value="5" data-i18n="type_5">正在競爭 (Competing)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label data-i18n="sub_lbl_platform">顯示平台 (Platform)</label>
+                        <select id="fPlatform" onchange="SubApp.schedulePreviewUpdate()">
+                          <option value="desktop">desktop</option>
+                          <option value="ps5">ps5</option>
+                          <option value="xbox">xbox</option>
+                          <option value="ios">ios</option>
+                          <option value="android">android</option>
+                          <option value="ps4">ps4</option>
+                          <option value="samsung">samsung</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label data-i18n="sub_lbl_display_type">成員欄優先顯示 (status_display_type)</label>
+                        <select id="fDisplayType" onchange="SubApp.schedulePreviewUpdate()">
+                          <option value="0" data-i18n="sub_sdt_0">0 - 預設主標題</option>
+                          <option value="1" data-i18n="sub_sdt_1">1 - 第二行副標 (State)</option>
+                          <option value="2" data-i18n="sub_sdt_2">2 - 第一行副標 (Details)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label data-i18n="sub_lbl_timer_mode">計時器模式</label>
+                        <select id="fTimerMode" onchange="SubApp.toggleTimerInputs(); SubApp.schedulePreviewUpdate()">
+                          <option value="elapsed" data-i18n="sub_tm_elapsed">經過時間（從推播起算）</option>
+                          <option value="countdown" data-i18n="sub_tm_countdown">倒數計時（至指定結束時間）</option>
+                          <option value="custom_start" data-i18n="sub_tm_custom_start">自訂開始時間</option>
+                          <option value="none" data-i18n="sub_tm_none">不顯示計時器</option>
+                        </select>
+                      </div>
+                      <div id="wrapCustomStart" class="hidden"><label data-i18n="sub_lbl_custom_start">自訂開始時間</label><input id="fCustomStart" type="datetime-local" onchange="SubApp.schedulePreviewUpdate()"></div>
+                      <div id="wrapCountdownEnd" class="hidden"><label data-i18n="sub_lbl_countdown_end">倒數結束時間</label><input id="fCountdownEnd" type="datetime-local" onchange="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_party_size">隊伍目前人數（0 = 關閉）</label><input id="fPartySize" type="number" min="0" max="999" oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_party_max">隊伍人數上限（例如 4）</label><input id="fPartyMax" type="number" min="0" max="999" oninput="SubApp.schedulePreviewUpdate()"></div>
+                    </div>
+                    <div class="mt-3">
+                      <label class="inline"><input id="fEnabled" type="checkbox"> <span data-i18n="sub_chk_enabled">啟用此預設檔</span></label>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Accordion 2: Subtitles & URLs -->
+                <div class="acc-item">
+                  <button type="button" class="acc-head" onclick="SubApp.toggleAcc(this)">
+                    <span data-i18n="sub_sec2_title">2. 副標文字與點擊導航連結（https:// 或 http://）</span>
+                    <span class="acc-chevron">▾</span>
+                  </button>
+                  <div class="acc-body">
+                    <div class="grid-2">
+                      <div><label data-i18n="sub_lbl_details">第一行副標 (Details)</label><input id="fDetails" type="text" maxlength="128" oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_details_url">Details 點擊網址 (details_url)</label><input id="fDetailsUrl" type="text" maxlength="256" placeholder="https://..."></div>
+                      <div><label data-i18n="sub_lbl_state">第二行副標 (State)</label><input id="fState" type="text" maxlength="128" oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_state_url">State 點擊網址 (state_url)</label><input id="fStateUrl" type="text" maxlength="256" placeholder="https://..."></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Accordion 3: Bottom Buttons -->
+                <div class="acc-item">
+                  <button type="button" class="acc-head" onclick="SubApp.toggleAcc(this)">
+                    <span data-i18n="sub_sec3_title">3. 底部互動導航按鈕（最多 2 顆，好友視角可點擊）</span>
+                    <span class="acc-chevron">▾</span>
+                  </button>
+                  <div class="acc-body">
+                    <div class="grid-2">
+                      <div><label data-i18n="sub_lbl_btn1_label">按鈕 1 文字 (最多 32 字)</label><input id="fBtn1Label" type="text" maxlength="32" oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_btn1_url">按鈕 1 導航網址</label><input id="fBtn1Url" type="text" maxlength="256" placeholder="https://..." oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_btn2_label">按鈕 2 文字 (最多 32 字)</label><input id="fBtn2Label" type="text" maxlength="32" oninput="SubApp.schedulePreviewUpdate()"></div>
+                      <div><label data-i18n="sub_lbl_btn2_url">按鈕 2 導航網址</label><input id="fBtn2Url" type="text" maxlength="256" placeholder="https://..." oninput="SubApp.schedulePreviewUpdate()"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Accordion 4: Large & Small Images -->
+                <div class="acc-item">
+                  <button type="button" class="acc-head" onclick="SubApp.toggleAcc(this)">
+                    <span data-i18n="sub_sec4_title">4. 大封面圖與右下角小頭像（支援 PNG / JPG / WebP 上傳轉檔，或填外部 HTTPS 圖床網址）</span>
+                    <span class="acc-chevron">▾</span>
+                  </button>
+                  <div class="acc-body">
+                    <div id="pngMsg" class="msg"></div>
+                    <div class="grid-2">
+                      <div class="sec-box" style="margin-top:0">
+                        <strong data-i18n="sub_large_img_title">大封面圖 (Large Image)</strong>
+                        <label data-i18n="sub_lbl_img_ref">圖片檔名或外部 HTTPS 網址</label>
+                        <input id="fLargeImg" type="text" maxlength="300" data-i18n-ph="sub_ph_img_ref" placeholder="上傳自動填入，或貼上 https://..." oninput="SubApp.schedulePreviewUpdate(true)">
+                        <div class="row-actions mt-2">
+                          <input id="uLargeFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;max-width:190px">
+                          <button type="button" class="sm" onclick="SubApp.uploadSlotImg('large')" data-i18n="sub_btn_upload_apply">上傳套用</button>
+                          <button type="button" class="sec sm" onclick="SubApp.clearSlotImg('large')" data-i18n="clear">清空</button>
+                        </div>
+                        <label data-i18n="sub_lbl_large_text">大圖懸停文字 (large_text)</label><input id="fLargeText" type="text" maxlength="128" oninput="SubApp.schedulePreviewUpdate()">
+                        <label data-i18n="sub_lbl_large_url">大圖點擊網址 (large_url)</label><input id="fLargeUrl" type="text" maxlength="256" placeholder="https://...">
+                      </div>
+                      <div class="sec-box" style="margin-top:0">
+                        <strong data-i18n="sub_small_img_title">右下角圓形小頭像 (Small Image)</strong>
+                        <label data-i18n="sub_lbl_img_ref">圖片檔名或外部 HTTPS 網址</label>
+                        <input id="fSmallImg" type="text" maxlength="300" data-i18n-ph="sub_ph_img_ref" placeholder="上傳自動填入，或貼上 https://..." oninput="SubApp.schedulePreviewUpdate(true)">
+                        <div class="row-actions mt-2">
+                          <input id="uSmallFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;max-width:190px">
+                          <button type="button" class="sm" onclick="SubApp.uploadSlotImg('small')" data-i18n="sub_btn_upload_apply">上傳套用</button>
+                          <button type="button" class="sec sm" onclick="SubApp.clearSlotImg('small')" data-i18n="clear">清空</button>
+                        </div>
+                        <label data-i18n="sub_lbl_small_text">小頭像懸停文字 (small_text)</label><input id="fSmallText" type="text" maxlength="128" oninput="SubApp.schedulePreviewUpdate()">
+                        <label data-i18n="sub_lbl_small_url">小頭像點擊網址 (small_url)</label><input id="fSmallUrl" type="text" maxlength="256" placeholder="https://...">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Optional Manual JSON & Read-Only Source View -->
+                <div id="manualLockedHint" class="sec-box hidden mb-2">
+                  <span class="muted" data-i18n="sub_manual_locked_hint">提示：此一般用戶帳號尚未開啟「純手動配置」權限。</span>
+                </div>
+
+                <div id="manualJsonCard" class="card hidden">
+                  <div class="card-title"><span data-i18n="sub_sec5_title">5. 純手動 JSON 配置（最高權限）</span></div>
+                  <p class="muted" style="margin-top:0" data-i18n="sub_sec5_desc">勾選後直接以 JSON 推播（強制鎖定 application_id 與 8 KB 防溢出上限）。</p>
+                  <div class="row-actions mb-2">
+                    <label class="inline" style="color:#fcd34d"><input id="fManualMode" type="checkbox"> <span data-i18n="sub_chk_manual_mode">啟用純手動 JSON 配置模式</span></label>
+                    <button type="button" class="sec sm" onclick="SubApp.fillManualTemplate()" data-i18n="sub_btn_gen_manual_tpl">從表單產生 JSON 範本</button>
+                  </div>
+                  <textarea id="fManualJson" class="code" spellcheck="false"></textarea>
+                </div>
+
+                <div id="sourceViewCard" class="card hidden">
+                  <div class="card-title">
+                    <span data-i18n="sub_src_title">設定檔源碼（目前生效之 Activity JSON）</span>
+                    <button type="button" class="sec xs" onclick="DAUI.copyText(document.getElementById('sourceCodeView').textContent, this)" data-i18n="sub_btn_copy_src">複製源碼</button>
+                  </div>
+                  <pre id="sourceCodeView" class="code-view"></pre>
+                </div>
+
+                <!-- Sticky Save Bar -->
+                <div class="mobile-sticky-save">
+                  <span class="muted" id="dirtyHint" data-i18n="save_ready">所有修改即時預覽中</span>
+                  <button type="button" class="ok" onclick="SubApp.saveSlot()" data-i18n="btn_save_slot">儲存本預設檔設定</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT COLUMN (Desktop Sticky Discord Profile Card + Member Sidebar Preview) -->
+            <aside id="desktopPreviewCol" class="sticky-col">
+              <div class="card" style="padding:14px">
+                <div class="flex items-center justify-between wrap-flex gap-2 mb-2">
+                  <strong style="font-size:13.5px" data-i18n="pv_heading">即時 Discord 名片合成預覽</strong>
+                  <div class="flex gap-1">
+                    <button type="button" id="btnPerspSelfD" class="sec xs" onclick="SubApp.setPerspective('self')" data-i18n="persp_self">本人視角</button>
+                    <button type="button" id="btnPerspFriendD" class="xs" onclick="SubApp.setPerspective('friend')" data-i18n="persp_friend">好友視角</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between wrap-flex gap-2 mb-2">
+                  <div class="flex gap-1 items-center">
+                    <select class="lang-sel pv-theme-sel" onchange="SubApp.setPreviewTheme(this.value)">
+                      <option value="dark">Dark</option>
+                      <option value="onyx">Onyx</option>
+                      <option value="light">Light</option>
+                    </select>
+                    <select class="lang-sel pv-status-sel" onchange="SubApp.setPreviewStatus(this.value)">
+                      <option value="online">🟢 Online</option>
+                      <option value="idle">🟡 Idle</option>
+                      <option value="dnd">🔴 DND</option>
+                      <option value="invisible">⚫ Offline</option>
+                    </select>
+                  </div>
+                  <span class="muted" style="font-size:11px" data-i18n="pv_local_hint">主題/狀態僅供預覽</span>
+                </div>
+                <div id="desktopPreviewErr" class="err-box hidden"></div>
+                <div id="desktopCardMount"></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- SECTION: IMAGE LIBRARY -->
+        <section id="sec-images" class="card hidden">
+          <div class="card-title"><span data-i18n="sub_lib_title">個人圖片庫（跨預設檔重複套用，上限 30 張）</span></div>
+          <div id="libMsg" class="msg"></div>
+          <div class="row-actions">
+            <input id="libUploadFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto">
+            <button type="button" onclick="SubApp.uploadToLib()" data-i18n="sub_lib_upload_btn">上傳圖片至圖庫</button>
+          </div>
+          <div id="imgGallery" class="img-gallery"></div>
+        </section>
+
+        <!-- SECTION: AUTOMATION (Schedules + Webhook) -->
+        <section id="sec-auto" class="hidden">
+          <div id="cardSchedules" class="card">
+            <div class="card-title"><span data-i18n="sub_sch_title">時段排程自動切換（最多 20 筆）</span></div>
+            <div id="schMsg" class="msg"></div>
+            <div class="sec-box">
+              <div class="grid">
+                <div><label data-i18n="sub_sch_name">規則名稱</label><input id="sName" type="text" maxlength="40" data-i18n-ph="sub_sch_name_ph" placeholder="例如：晚上切遊戲"></div>
+                <div><label data-i18n="sub_sch_time">觸發時間 (24 小時制)</label><input id="sTime" type="time" value="20:00"></div>
+                <div><label data-i18n="sub_sch_tz">時區 (IANA)</label><input id="sTz" type="text" value="Asia/Taipei"></div>
+                <div>
+                  <label data-i18n="sub_sch_action">執行動作</label>
+                  <select id="sAction">
+                    <option value="start_exclusive" data-i18n="sub_sch_act_excl">獨佔切換並啟動指定預設檔</option>
+                    <option value="start_slot" data-i18n="sub_sch_act_start">疊加啟動指定預設檔</option>
+                    <option value="stop_slot" data-i18n="sub_sch_act_stop">停止指定預設檔</option>
+                    <option value="stop_all" data-i18n="sub_sch_act_stopall">停止全部推播</option>
+                  </select>
+                </div>
+                <div>
+                  <label data-i18n="sub_sch_slot">目標預設檔</label>
+                  <select id="sSlot">
+                    <option value="1">#1</option>
+                    <option value="2">#2</option>
+                    <option value="3">#3</option>
+                    <option value="4">#4</option>
+                  </select>
+                </div>
+              </div>
+              <label data-i18n="sub_sch_days">生效星期（0=週日 ~ 6=週六）</label>
+              <div class="day-checks" id="sDays">
+                <label class="inline"><input type="checkbox" value="1" checked> <span data-i18n="day_1">週一</span></label>
+                <label class="inline"><input type="checkbox" value="2" checked> <span data-i18n="day_2">週二</span></label>
+                <label class="inline"><input type="checkbox" value="3" checked> <span data-i18n="day_3">週三</span></label>
+                <label class="inline"><input type="checkbox" value="4" checked> <span data-i18n="day_4">週四</span></label>
+                <label class="inline"><input type="checkbox" value="5" checked> <span data-i18n="day_5">週五</span></label>
+                <label class="inline"><input type="checkbox" value="6" checked> <span data-i18n="day_6">週六</span></label>
+                <label class="inline"><input type="checkbox" value="0" checked> <span data-i18n="day_0">週日</span></label>
+              </div>
+              <div class="row-actions mt-3">
+                <button type="button" class="ok" onclick="SubApp.createSchedule()" data-i18n="sub_sch_add_btn">新增排程規則</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;margin-top:14px">
+              <table>
+                <thead><tr><th data-i18n="sub_sch_th_name">名稱</th><th data-i18n="sub_sch_th_time">時間 / 時區</th><th data-i18n="sub_sch_th_days">星期</th><th data-i18n="sub_sch_th_action">動作</th><th data-i18n="sub_sch_th_status">狀態</th><th data-i18n="adm_th_actions">操作</th></tr></thead>
+                <tbody id="schRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="cardWebhook" class="card">
+            <div class="card-title"><span data-i18n="sub_wh_title">個人 Webhook / API Key（支援 iOS 捷徑、OBS、Home Assistant）</span></div>
+            <div id="whMsg" class="msg"></div>
+            <p class="muted"><span data-i18n="sub_wh_endpoint_lbl">端點網址：</span><code id="whEndpoint"></code></p>
+            <p class="muted"><span data-i18n="sub_wh_key_lbl">目前金鑰狀態：</span><code id="whPrefix" data-i18n="sub_wh_not_gen">尚未產生</code>｜<span data-i18n="sub_wh_status_lbl">啟用狀態：</span><strong id="whStatusText">-</strong></p>
+            <div id="whNewKeyBox" class="warn-box hidden">
+              <strong data-i18n="sub_wh_new_key_warn">新 API Key（僅顯示這一次，請立即複製保存）：</strong><br>
+              <code id="whNewKeyVal"></code>
+              <button type="button" class="sec xs" style="margin-left:8px" onclick="DAUI.copyText(document.getElementById('whNewKeyVal').textContent, this)" data-i18n="sub_wh_copy_key">複製金鑰</button>
+            </div>
+            <div class="row-actions mt-2">
+              <button type="button" class="ok sm" onclick="SubApp.rotateWebhook()" data-i18n="sub_wh_rotate_btn">產生 / 重置 API Key</button>
+              <button type="button" class="sec sm" id="whToggleBtn" onclick="SubApp.toggleWebhook()" data-i18n="sub_wh_toggle_btn">切換啟用</button>
+              <button type="button" class="danger sm" onclick="SubApp.revokeWebhook()" data-i18n="sub_wh_revoke_btn">註銷金鑰</button>
+            </div>
+            <div class="sec-box">
+              <h4 data-i18n="sub_wh_curl_title">呼叫範例 (cURL)</h4>
+              <pre id="whCurlExample" class="code-view"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: ACCOUNT SECURITY & PERSONAL TOTP 2FA -->
+        <section id="sec-account" class="hidden">
+          <div id="pwNotSelfHint" class="warn-box hidden" data-i18n="sub_pw_not_self">目前管理員正在檢視其他用戶的小後臺；如需替該帳號重設密碼，請返回管理員大後臺操作。</div>
+          <div id="pwSelfFormWrap" class="grid-2">
+            <!-- Password Change -->
+            <div class="card">
+              <div class="card-title"><span data-i18n="sub_pw_title">修改我的登入密碼</span></div>
+              <p class="muted" style="margin-top:0" data-i18n="sub_pw_desc">修改密碼後，本瀏覽器會自動維持登入，其餘裝置的舊 Session 與方案 B 遙控權杖會立即失效。</p>
+              <div id="pwMsg" class="msg"></div>
+              <form onsubmit="event.preventDefault(); SubApp.changeMyPassword();">
+                <label data-i18n="sub_pw_cur">目前密碼</label>
+                <input id="myCurPw" type="password" autocomplete="current-password" required>
+                <label data-i18n="sub_pw_new">新密碼（至少 6 碼）</label>
+                <input id="myNewPw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+                <label data-i18n="sub_pw_confirm">確認新密碼</label>
+                <input id="myConfirmPw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+                <div class="mt-3">
+                  <button type="submit" class="ok" data-i18n="sub_pw_btn">更新我的密碼</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Personal TOTP 2FA (Offline SVG QR) -->
+            <div class="card">
+              <div class="card-title">
+                <span data-i18n="sub_2fa_title">個人 TOTP 兩步驟驗證 (2FA)</span>
+                <span id="myTotpBadge" class="badge warn">-</span>
+              </div>
+              <p class="muted" style="margin-top:0" data-i18n="sub_2fa_desc">純本機離線產生 SVG 二維碼，免依賴任何外部圖床即可掃碼綁定驗證器。</p>
+              <div id="myTotpMsg" class="msg"></div>
+              <div id="myTotpEnableArea">
+                <button type="button" class="dc sm" onclick="SubApp.setupMy2FA()" data-i18n="adm_2fa_setup_btn">產生 2FA 金鑰</button>
+                <div id="myTotpSetupBox" class="sec-box hidden">
+                  <div class="flex wrap-flex gap-3 items-center">
+                    <div id="myQrMount" class="qr-frame"></div>
+                    <div style="flex:1;min-width:180px">
+                      <div class="muted">Secret: <code id="myTotpSecret"></code> <button type="button" class="sec xs" onclick="DAUI.copyText(document.getElementById('myTotpSecret').textContent, this)" data-i18n="copy">複製</button></div>
+                      <div class="muted mt-1" style="word-break:break-all">URI: <code id="myTotpUri"></code> <button type="button" class="sec xs" onclick="DAUI.copyText(document.getElementById('myTotpUri').textContent, this)" data-i18n="copy">複製</button></div>
+                      <label data-i18n="adm_2fa_verify_lbl">輸入 6 位數驗證碼</label>
+                      <div class="flex gap-2">
+                        <input id="myTotpVerifyCode" type="text" maxlength="6" inputmode="numeric" placeholder="123456">
+                        <button type="button" class="ok sm" onclick="SubApp.verifyMy2FA()" data-i18n="adm_2fa_verify_btn">確認啟用</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="myTotpDisableArea" class="hidden">
+                <label data-i18n="sub_pw_cur">目前密碼</label>
+                <input id="myDis2faPass" type="password">
+                <label data-i18n="adm_2fa_disable_code">6 位數驗證碼</label>
+                <input id="myDis2faCode" type="text" maxlength="6" inputmode="numeric">
+                <div class="mt-3">
+                  <button type="button" class="danger sm" onclick="SubApp.disableMy2FA()" data-i18n="adm_2fa_disable_btn">停用 2FA</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Mobile Fixed Bottom Navigation (5 Tabs) -->
+      <nav class="bottom-nav cols-5">
+        <button type="button" class="bnav-btn active" data-mtab="preview" onclick="SubApp.setMobileTab('preview')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2.5"/><path d="M14 10h4M14 14h4M6 16c1-2 5-2 6 0"/></svg>
+          <span data-i18n="mnav_preview">預覽遙控</span>
+        </button>
+        <button type="button" class="bnav-btn" data-mtab="edit" onclick="SubApp.setMobileTab('edit')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span data-i18n="mnav_edit">編輯卡片</span>
+        </button>
+        <button type="button" class="bnav-btn" data-mtab="images" onclick="SubApp.setMobileTab('images')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <span data-i18n="mnav_images">圖片庫</span>
+        </button>
+        <button type="button" class="bnav-btn" data-mtab="auto" onclick="SubApp.setMobileTab('auto')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span data-i18n="mnav_auto">自動化</span>
+        </button>
+        <button type="button" class="bnav-btn" data-mtab="account" onclick="SubApp.setMobileTab('account')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5.5 3.8 10.7 8 12 4.2-1.3 8-6.5 8-12V5Z"/></svg>
+          <span data-i18n="tab_account">帳號安全</span>
+        </button>
+      </nav>
+    </div>
+
+    <footer class="app-footer">
+      <span id="footerVer">DA-UI 0.7.0 (2026-12-07)</span>
+      <span>·</span>
+      <span>AGPL-3.0</span>
+      <span>·</span>
+      <a href="https://github.com/sudo-brew-tea/DA-UI" target="_blank" rel="noopener noreferrer">GitHub: https://github.com/sudo-brew-tea/DA-UI</a>
+    </footer>
+  </div>
 </div>
 
 <script src="/static/shared/common.js"></script>
+<script src="/static/shared/qr.js"></script>
 <script src="/static/subpanel/app.js"></script>
 </body>
 </html>

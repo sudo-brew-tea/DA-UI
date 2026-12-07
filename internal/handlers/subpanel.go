@@ -39,6 +39,7 @@ func (a *App) registerSubpanelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/my/instances/{slot}/stop", req(a.handleMyStopInstance))
 	mux.HandleFunc("POST /api/my/presence/stop-all", req(a.handleMyStopAll))
 	mux.HandleFunc("POST /api/my/discord/unbind", req(a.handleMyUnbindDiscord))
+	mux.HandleFunc("POST /api/my/discord/refresh-profile", a.Guard.LimitByIP("dc_profile", 10, time.Minute, req(a.handleMyRefreshDiscordProfile)))
 
 	// 個人圖片庫與上傳轉檔
 	mux.HandleFunc("GET /api/my/images", req(a.handleMyListImages))
@@ -56,8 +57,12 @@ func (a *App) registerSubpanelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/my/webhook/rotate", req(a.handleMyRotateWebhook))
 	mux.HandleFunc("PATCH /api/my/webhook", req(a.handleMyPatchWebhook))
 
-	// 用戶自助修改本人密碼（不允許透過 ?slug= 跨帳號修改）
+	// 用戶自助修改本人密碼與個人 TOTP 2FA（嚴格禁止透過 ?slug= 跨帳號操作）
 	mux.HandleFunc("POST /api/my/password", a.Guard.LimitByIP("my_pw", 10, time.Minute, req(a.handleMyChangePassword)))
+	mux.HandleFunc("GET /api/my/2fa/status", req(a.handleMy2FAStatus))
+	mux.HandleFunc("POST /api/my/2fa/setup", a.Guard.LimitByIP("my_2fa", 10, time.Minute, req(a.handleMy2FASetup)))
+	mux.HandleFunc("POST /api/my/2fa/verify", a.Guard.LimitByIP("my_2fa", 15, time.Minute, req(a.handleMy2FAVerify)))
+	mux.HandleFunc("POST /api/my/2fa/disable", a.Guard.LimitByIP("my_2fa", 10, time.Minute, req(a.handleMy2FADisable)))
 }
 
 func (a *App) handleSubpanelPage(w http.ResponseWriter, r *http.Request) {
@@ -625,30 +630,47 @@ type changeMyPasswordReq struct {
 	NewPassword     string `json:"new_password"`
 }
 
+func requireSelfSlug(w http.ResponseWriter, r *http.Request, viewer *db.User) bool {
+	if reqSlug := strings.TrimSpace(r.URL.Query().Get("slug")); reqSlug != "" && reqSlug != viewer.Slug {
+		middleware.WriteError(w, http.StatusForbidden, "此安全操作僅限本人帳號執行，禁止跨帳號操作")
+		return false
+	}
+	return true
+}
+
 func (a *App) handleMyChangePassword(w http.ResponseWriter, r *http.Request) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
 		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
 		return
 	}
+	if !requireSelfSlug(w, r, viewer) {
+		return
+	}
 	var req changeMyPasswordReq
 	if !decodeStrictJSON(w, r, &req) {
 		return
 	}
-	if !crypto.VerifyPassword(req.CurrentPassword, viewer.PasswordHash) {
+	curPass, err := cleanStrictText(req.CurrentPassword, 128, "current_password", false)
+	if err != nil || !crypto.VerifyPassword(curPass, viewer.PasswordHash) {
 		middleware.WriteError(w, http.StatusUnauthorized, "目前密碼不正確")
 		return
 	}
-	if len(req.NewPassword) < 6 || len(req.NewPassword) > 128 || strings.ContainsRune(req.NewPassword, '\x00') {
-		middleware.WriteError(w, http.StatusBadRequest, "新密碼長度須為 6 ~ 128 字元且不可包含空字元")
+	newPass, err := cleanStrictText(req.NewPassword, 128, "new_password", false)
+	if err != nil {
+		a.handleServiceErr(w, err)
 		return
 	}
-	if req.NewPassword == req.CurrentPassword {
+	if len([]rune(newPass)) < 6 {
+		middleware.WriteError(w, http.StatusBadRequest, "新密碼長度須為 6 ~ 128 字元")
+		return
+	}
+	if newPass == curPass {
 		middleware.WriteError(w, http.StatusBadRequest, "新密碼不可與目前密碼相同")
 		return
 	}
 
-	pwHash, err := crypto.HashPassword(req.NewPassword)
+	pwHash, err := crypto.HashPassword(newPass)
 	if err != nil {
 		a.handleServiceErr(w, err)
 		return
@@ -663,11 +685,146 @@ func (a *App) handleMyChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	a.Store.LogAudit(viewer.ID, viewer.Username, "user_change_password", viewer.Username, "self-service password updated", a.clientIP(r))
 
-	// 為目前瀏覽器重新簽發新版 Web Session Cookie，同時立即作廢其他裝置的舊 Session 與方案 B JWT
-	newTV := viewer.TokenVersion + 1
-	if tok, serr := a.Crypto.SignToken(viewer.ID, viewer.Role, newTV, "web", WebSessionTTL); serr == nil {
-		a.setSessionCookie(w, r, tok)
+	// 為目前瀏覽器重新簽發新版 Web Session Cookie（由 DB 讀取最新 token_version），同時作廢他裝置舊 Session 與方案 B JWT
+	if refreshed, rerr := a.Store.GetUserByID(viewer.ID); rerr == nil {
+		if tok, serr := a.Crypto.SignToken(refreshed.ID, refreshed.Role, refreshed.TokenVersion, "web", WebSessionTTL); serr == nil {
+			a.setSessionCookie(w, r, tok)
+		}
 	}
 	middleware.WriteJSON(w, http.StatusOK, map[string]string{"status": "password_updated"})
+}
+
+// ================= 同步真實 Discord 名片外觀 =================
+
+func (a *App) handleMyRefreshDiscordProfile(w http.ResponseWriter, r *http.Request) {
+	target, err := a.resolveTargetUser(r, true)
+	if err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	binding, err := a.Discord.RefreshDiscordProfile(r.Context(), target.ID)
+	if err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	middleware.WriteJSON(w, http.StatusOK, map[string]any{
+		"status":  "refreshed",
+		"discord": binding,
+	})
+}
+
+// ================= 用戶個人自助 TOTP 2FA =================
+
+func (a *App) handleMy2FAStatus(w http.ResponseWriter, r *http.Request) {
+	viewer := middleware.GetUser(r.Context())
+	if viewer == nil {
+		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		return
+	}
+	if !requireSelfSlug(w, r, viewer) {
+		return
+	}
+	middleware.WriteJSON(w, http.StatusOK, map[string]any{
+		"totp_enabled": viewer.TOTPEnabled,
+	})
+}
+
+func (a *App) handleMy2FASetup(w http.ResponseWriter, r *http.Request) {
+	viewer := middleware.GetUser(r.Context())
+	if viewer == nil {
+		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		return
+	}
+	if !requireSelfSlug(w, r, viewer) {
+		return
+	}
+	if viewer.TOTPEnabled {
+		middleware.WriteError(w, http.StatusBadRequest, "已啟用兩步驟驗證，若需更換請先停用")
+		return
+	}
+	sec, err := crypto.GenerateTOTPSecret()
+	if err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	enc, err := a.Crypto.Encrypt(sec)
+	if err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_secret_enc = ?, totp_enabled = 0 WHERE id = ?`, enc, viewer.ID); err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	uri := crypto.BuildOTPAuthURI("DA-UI ("+a.Cfg.Env.Domain+")", viewer.Username, sec)
+	middleware.WriteJSON(w, http.StatusOK, map[string]any{
+		"secret":      sec,
+		"otpauth_uri": uri,
+	})
+}
+
+func (a *App) handleMy2FAVerify(w http.ResponseWriter, r *http.Request) {
+	viewer := middleware.GetUser(r.Context())
+	if viewer == nil {
+		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		return
+	}
+	if !requireSelfSlug(w, r, viewer) {
+		return
+	}
+	var req verify2FAReq
+	if !decodeStrictJSON(w, r, &req) {
+		return
+	}
+	if viewer.TOTPSecretEnc == "" {
+		middleware.WriteError(w, http.StatusBadRequest, "請先執行 2FA 初始化取得金鑰")
+		return
+	}
+	sec, err := a.Crypto.Decrypt(viewer.TOTPSecretEnc)
+	if err != nil || !crypto.VerifyTOTP(sec, req.Code, time.Now()) {
+		middleware.WriteError(w, http.StatusBadRequest, "6 位數驗證碼不正確，請確認驗證器時間同步")
+		return
+	}
+	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 1 WHERE id = ?`, viewer.ID); err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	a.Store.LogAudit(viewer.ID, viewer.Username, "user.2fa_enable", viewer.Username, "用戶啟用個人 TOTP 兩步驟驗證", a.clientIP(r))
+	middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "enabled", "totp_enabled": true})
+}
+
+func (a *App) handleMy2FADisable(w http.ResponseWriter, r *http.Request) {
+	viewer := middleware.GetUser(r.Context())
+	if viewer == nil {
+		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		return
+	}
+	if !requireSelfSlug(w, r, viewer) {
+		return
+	}
+	var req disable2FAReq
+	if !decodeStrictJSON(w, r, &req) {
+		return
+	}
+	if !viewer.TOTPEnabled {
+		middleware.WriteError(w, http.StatusBadRequest, "目前尚未啟用 2FA")
+		return
+	}
+	curPass, perr := cleanStrictText(req.Password, 128, "password", false)
+	if perr != nil || !crypto.VerifyPassword(curPass, viewer.PasswordHash) {
+		middleware.WriteError(w, http.StatusUnauthorized, "目前密碼錯誤")
+		return
+	}
+	sec, err := a.Crypto.Decrypt(viewer.TOTPSecretEnc)
+	if err != nil || !crypto.VerifyTOTP(sec, req.Code, time.Now()) {
+		middleware.WriteError(w, http.StatusBadRequest, "2FA 驗證碼錯誤")
+		return
+	}
+	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 0, totp_secret_enc = '' WHERE id = ?`, viewer.ID); err != nil {
+		a.handleServiceErr(w, err)
+		return
+	}
+	a.Store.LogAudit(viewer.ID, viewer.Username, "user.2fa_disable", viewer.Username, "用戶停用個人 TOTP 兩步驟驗證", a.clientIP(r))
+	middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "disabled", "totp_enabled": false})
 }
 

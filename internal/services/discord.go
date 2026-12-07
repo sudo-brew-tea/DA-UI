@@ -178,9 +178,11 @@ func (s *DiscordService) GetBinding(userID int64) (*db.DiscordBinding, error) {
 	var b db.DiscordBinding
 	err := s.Store.DB.QueryRow(`
 		SELECT user_id, discord_user_id, discord_username, discord_global_name, discord_avatar,
+		       discord_banner, discord_accent_color, discord_public_flags, discord_deco_asset, discord_clan_tag,
 		       access_token_enc, refresh_token_enc, token_expires_at, last_error, bound_at
 		FROM discord_bindings WHERE user_id = ?`, userID).Scan(
 		&b.UserID, &b.DiscordUserID, &b.DiscordUsername, &b.DiscordGlobalName, &b.DiscordAvatar,
+		&b.DiscordBanner, &b.DiscordAccentColor, &b.DiscordPublicFlags, &b.DiscordDecoAsset, &b.DiscordClanTag,
 		&b.AccessTokenEnc, &b.RefreshTokenEnc, &b.TokenExpiresAt, &b.LastError, &b.BoundAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -190,6 +192,83 @@ func (s *DiscordService) GetBinding(userID int64) (*db.DiscordBinding, error) {
 		return nil, err
 	}
 	return &b, nil
+}
+
+type discordProfileMeta struct {
+	Username    string
+	GlobalName  string
+	Avatar      string
+	Banner      string
+	AccentColor int
+	PublicFlags int
+	DecoAsset   string
+	ClanTag     string
+}
+
+func extractDiscordProfile(me map[string]any) discordProfileMeta {
+	var p discordProfileMeta
+	p.Username = strField(me, "username")
+	p.GlobalName = strField(me, "global_name")
+	p.Avatar = strField(me, "avatar")
+	p.Banner = strField(me, "banner")
+	if v, ok := me["accent_color"].(float64); ok && v > 0 {
+		p.AccentColor = int(v)
+	}
+	if v, ok := me["public_flags"].(float64); ok && v > 0 {
+		p.PublicFlags = int(v)
+	}
+	if deco, ok := me["avatar_decoration_data"].(map[string]any); ok {
+		p.DecoAsset = strField(deco, "asset")
+	}
+	if pg, ok := me["primary_guild"].(map[string]any); ok {
+		p.ClanTag = strField(pg, "tag")
+	}
+	if p.ClanTag == "" {
+		if cl, ok := me["clan"].(map[string]any); ok {
+			p.ClanTag = strField(cl, "tag")
+		}
+	}
+	return p
+}
+
+// RefreshDiscordProfile 重新呼叫既有的 GET /api/v10/users/@me 更新真實頭像、橫幅、徽章、裝飾框與公會標籤。
+func (s *DiscordService) RefreshDiscordProfile(ctx context.Context, userID int64) (*db.DiscordBinding, error) {
+	unlock := s.lockUser(userID)
+	defer unlock()
+
+	accessTok, _, err := s.ensureFreshTokenUnlocked(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	me, status, reqErr := s.fetchDiscordMe(ctx, accessTok)
+	if reqErr != nil || status != http.StatusOK {
+		errMsg := fmt.Sprintf("同步 Discord 名片外觀失敗 (HTTP %d)", status)
+		if reqErr != nil {
+			errMsg = fmt.Sprintf("同步 Discord 名片外觀失敗：%v", reqErr)
+		}
+		_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
+		return nil, &APIError{StatusCode: 502, Message: errMsg}
+	}
+	prof := extractDiscordProfile(me)
+	if strField(me, "id") == "" || prof.Username == "" {
+		errMsg := "Discord 回傳異常的使用者資料，已略過覆寫"
+		_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
+		return nil, &APIError{StatusCode: 502, Message: errMsg}
+	}
+	_, err = s.Store.DB.Exec(`
+		UPDATE discord_bindings
+		SET discord_username = ?, discord_global_name = ?, discord_avatar = ?,
+		    discord_banner = ?, discord_accent_color = ?, discord_public_flags = ?,
+		    discord_deco_asset = ?, discord_clan_tag = ?, last_error = ''
+		WHERE user_id = ?`,
+		prof.Username, prof.GlobalName, prof.Avatar,
+		prof.Banner, prof.AccentColor, prof.PublicFlags,
+		prof.DecoAsset, prof.ClanTag, userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetBinding(userID)
 }
 
 // ================= 規則 A：OAuth2 授權與 Token 續期 =================
@@ -304,17 +383,24 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 		return returnTo, ownerErr
 	}
 
+	prof := extractDiscordProfile(me)
 	now := time.Now().Unix()
 	_, err = s.Store.DB.Exec(`
 		INSERT INTO discord_bindings (
 			user_id, discord_user_id, discord_username, discord_global_name, discord_avatar,
+			discord_banner, discord_accent_color, discord_public_flags, discord_deco_asset, discord_clan_tag,
 			access_token_enc, refresh_token_enc, token_expires_at, last_error, bound_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
 		ON CONFLICT(user_id) DO UPDATE SET
 			discord_user_id = excluded.discord_user_id,
 			discord_username = excluded.discord_username,
 			discord_global_name = excluded.discord_global_name,
 			discord_avatar = excluded.discord_avatar,
+			discord_banner = excluded.discord_banner,
+			discord_accent_color = excluded.discord_accent_color,
+			discord_public_flags = excluded.discord_public_flags,
+			discord_deco_asset = excluded.discord_deco_asset,
+			discord_clan_tag = excluded.discord_clan_tag,
 			access_token_enc = excluded.access_token_enc,
 			refresh_token_enc = excluded.refresh_token_enc,
 			token_expires_at = excluded.token_expires_at,
@@ -322,9 +408,14 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 			bound_at = excluded.bound_at`,
 		st.UserID,
 		discordUID,
-		strField(me, "username"),
-		strField(me, "global_name"),
-		strField(me, "avatar"),
+		prof.Username,
+		prof.GlobalName,
+		prof.Avatar,
+		prof.Banner,
+		prof.AccentColor,
+		prof.PublicFlags,
+		prof.DecoAsset,
+		prof.ClanTag,
 		accEnc, refEnc, now+expiresIn, db.UTCNow(),
 	)
 	if err != nil {

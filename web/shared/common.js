@@ -8,6 +8,7 @@
     lang: 'zh-TW',
     dict: {},
     authToken: '', // 專供方案 B 記憶體短效 JWT 使用，絕不寫入 Cookie/localStorage
+    _modalResolve: null,
 
     detectLang() {
       let saved = '';
@@ -17,6 +18,16 @@
       if (nav.startsWith('zh-cn') || nav.startsWith('zh-sg') || nav.includes('hans')) return 'zh-CN';
       if (nav.startsWith('zh')) return 'zh-TW';
       return 'en';
+    },
+
+    defaultViewMode(storageKey) {
+      if (storageKey) {
+        try {
+          const saved = localStorage.getItem(storageKey);
+          if (saved === 'desktop' || saved === 'mobile') return saved;
+        } catch (_) {}
+      }
+      return window.innerWidth >= 768 ? 'desktop' : 'mobile';
     },
 
     async loadLang(lang) {
@@ -76,15 +87,112 @@
       if (containerId) this.mountLangSelect(containerId, onChange);
     },
 
-    showMsg(el, text, isErr = false) {
-      if (!el) return;
-      if (!text) {
-        el.textContent = '';
-        el.className = 'msg';
-        return;
+    toast(text, type = 'ok', ms = 3200) {
+      if (!text) return;
+      let box = document.getElementById('toastBox');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'toastBox';
+        document.body.appendChild(box);
       }
-      el.textContent = text;
-      el.className = 'msg ' + (isErr ? 'err' : 'ok');
+      const d = document.createElement('div');
+      d.className = `toast ${type}`;
+      d.textContent = text;
+      box.appendChild(d);
+      setTimeout(() => { d.remove(); }, ms);
+    },
+
+    showMsg(el, text, isErr = false) {
+      if (el) {
+        if (!text) {
+          el.textContent = '';
+          el.className = 'msg';
+          return;
+        }
+        el.textContent = text;
+        el.className = 'msg ' + (isErr ? 'err' : 'ok');
+      }
+      if (text) {
+        this.toast(text, isErr ? 'err' : 'ok');
+      }
+    },
+
+    _ensureModalDom() {
+      let ov = document.getElementById('dauiModalOverlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'dauiModalOverlay';
+        ov.className = 'modal-overlay hidden';
+        ov.innerHTML = `
+          <div class="modal-card" role="dialog" aria-modal="true">
+            <div class="flex items-center justify-between mb-2">
+              <strong id="dauiModalTitle" style="font-size:15.5px"></strong>
+              <button type="button" class="sec xs" id="dauiModalCloseBtn">✕</button>
+            </div>
+            <div id="dauiModalBody"></div>
+          </div>`;
+        ov.addEventListener('click', e => {
+          if (e.target === ov) this.closeModal(false);
+        });
+        document.body.appendChild(ov);
+        document.getElementById('dauiModalCloseBtn').onclick = () => this.closeModal(false);
+      }
+      return ov;
+    },
+
+    openModal(title, contentNodeOrHtml) {
+      const ov = this._ensureModalDom();
+      document.getElementById('dauiModalTitle').textContent = title || '';
+      const body = document.getElementById('dauiModalBody');
+      body.innerHTML = '';
+      if (typeof contentNodeOrHtml === 'string') {
+        body.innerHTML = contentNodeOrHtml;
+      } else if (contentNodeOrHtml instanceof Node) {
+        body.appendChild(contentNodeOrHtml);
+      }
+      ov.classList.remove('hidden');
+    },
+
+    closeModal(result = false) {
+      const ov = document.getElementById('dauiModalOverlay');
+      if (ov) ov.classList.add('hidden');
+      if (this._modalResolve) {
+        const fn = this._modalResolve;
+        this._modalResolve = null;
+        fn(result);
+      }
+    },
+
+    confirm(title, desc, opts = {}) {
+      const wrap = document.createElement('div');
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.style.cssText = 'margin:0 0 16px;font-size:13.5px;color:#cbd5e1;line-height:1.55';
+      p.textContent = desc || '';
+      wrap.appendChild(p);
+
+      const row = document.createElement('div');
+      row.className = 'flex justify-between gap-2';
+      const bCancel = document.createElement('button');
+      bCancel.type = 'button';
+      bCancel.className = 'sec w-full';
+      bCancel.textContent = opts.cancelText || this.t('cancel', '取消');
+      bCancel.onclick = () => this.closeModal(false);
+
+      const bOk = document.createElement('button');
+      bOk.type = 'button';
+      bOk.className = (opts.btnClass || 'warn') + ' w-full';
+      bOk.textContent = opts.confirmText || this.t('confirm', '確認繼續');
+      bOk.onclick = () => this.closeModal(true);
+
+      row.appendChild(bCancel);
+      row.appendChild(bOk);
+      wrap.appendChild(row);
+
+      this.openModal(title || this.t('confirm', '確認操作'), wrap);
+      return new Promise(resolve => {
+        this._modalResolve = resolve;
+      });
     },
 
     async copyText(text, btn) {
@@ -106,8 +214,9 @@
           btn.textContent = this.t('copied', '已複製');
           setTimeout(() => { btn.textContent = old; }, 1300);
         }
+        this.toast(this.t('copied', '已複製'), 'ok', 1800);
       } catch (_) {
-        alert(this.t('copy_fail', '複製失敗，請手動複製：') + text);
+        this.toast(this.t('copy_fail', '複製失敗，請手動複製：') + text, 'err', 4500);
       }
     },
 
@@ -119,7 +228,7 @@
         return;
       }
       const sep = url.includes('?') ? '&' : '?';
-      const isExternal = url.startsWith('http://') || url.startsWith('https://');
+      const isExternal = url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:');
       const finalURL = isExternal ? url : `${url}${sep}v=${versionTag}`;
       if (imgEl.dataset.src !== finalURL) {
         imgEl.dataset.src = finalURL;
@@ -133,18 +242,23 @@
       if (this.authToken) {
         headers['Authorization'] = 'Bearer ' + this.authToken;
       }
-      if (opts.json !== undefined) {
+      const fetchOpts = Object.assign({}, opts);
+      if (fetchOpts.json !== undefined) {
         headers['Content-Type'] = 'application/json';
-        opts.body = JSON.stringify(opts.json);
-        delete opts.json;
+        fetchOpts.body = JSON.stringify(fetchOpts.json);
+        delete fetchOpts.json;
       }
-      const res = await fetch(url, Object.assign({}, opts, { headers }));
-      let data = {};
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) {
-        try { data = await res.json(); } catch (_) {}
+      try {
+        const res = await fetch(url, Object.assign({}, fetchOpts, { headers }));
+        let data = {};
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          try { data = await res.json(); } catch (_) {}
+        }
+        return { ok: res.ok, status: res.status, data };
+      } catch (err) {
+        return { ok: false, status: 0, data: { detail: 'Network error: ' + (err && err.message ? err.message : String(err)) } };
       }
-      return { ok: res.ok, status: res.status, data };
     },
 
     epochToLocalInput(sec) {
@@ -165,10 +279,20 @@
       const d = Math.floor(sec / 86400);
       const h = Math.floor((sec % 86400) / 3600);
       const m = Math.floor((sec % 3600) / 60);
-      return `${d}d ${h}h ${m}m`;
+      const s = sec % 60;
+      return `${d}d ${h}h ${m}m ${String(s).padStart(2, '0')}s`;
+    },
+
+    esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[m]));
+    },
+
+    escAttr(s) {
+      return this.esc(s);
     },
   };
 
   window.DAUI = DAUI;
 })();
-

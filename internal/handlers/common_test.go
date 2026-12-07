@@ -3,7 +3,11 @@
 
 package handlers
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/sudo-brew-tea/DA-UI/internal/crypto"
+)
 
 func TestCleanStrictTextAllowsCompositeEmojis(t *testing.T) {
 	// Composite emojis containing U+FE0F (variation selector) and U+200D (ZWJ) must pass
@@ -40,5 +44,39 @@ func TestCleanHTTPURL(t *testing.T) {
 	}
 	if _, err := cleanHTTPURL("ftp://example.com/file", "url", 256); err == nil {
 		t.Fatalf("expected ftp: URI to be rejected")
+	}
+}
+
+func TestPasswordCleanConsistencyBetweenChangeAndLogin(t *testing.T) {
+	// Ensure leading/trailing whitespace copied by a user is normalized identically
+	// by cleanStrictText in handleMyChangePassword and handleLogin (preventing lockout).
+	rawNew := "  MySecurePass123!  "
+	cleanedNew, err := cleanStrictText(rawNew, 128, "new_password", false)
+	if err != nil {
+		t.Fatalf("cleanStrictText(new_password) failed: %v", err)
+	}
+	if len([]rune(cleanedNew)) < 6 {
+		t.Fatalf("expected cleaned password >= 6 runes, got %q", cleanedNew)
+	}
+	hash, err := crypto.HashPassword(cleanedNew)
+	if err != nil {
+		t.Fatalf("HashPassword failed: %v", err)
+	}
+
+	loginCleaned, err := cleanStrictText("MySecurePass123!", 128, "password", false)
+	if err != nil {
+		t.Fatalf("cleanStrictText(login) failed: %v", err)
+	}
+	if !crypto.VerifyPassword(loginCleaned, hash) {
+		t.Fatalf("password normalized during change must match normalized login verification")
+	}
+
+	// Whitespace-padded short password must fail length check after trimming
+	shortCleaned, err := cleanStrictText("   12345   ", 128, "new_password", false)
+	if err != nil {
+		t.Fatalf("cleanStrictText failed: %v", err)
+	}
+	if len([]rune(shortCleaned)) >= 6 {
+		t.Fatalf("expected trimmed short password < 6 runes, got %q", shortCleaned)
 	}
 }

@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 DA-UI Contributors
 #
-# DA-UI v0.6.2 (2026-12-07) 一鍵互動安裝與版本管理引導器
+# DA-UI v0.7.0 (2026-12-07) 一鍵互動安裝與版本管理引導器
 # 用法（最新）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
-# 用法（指定版本，最低 v0.6.1）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.6.2
+# 用法（指定版本，最低 v0.6.1）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.7.0
 
 set -euo pipefail
 
 # ======================== 【倉庫來源預設區】 ========================
-APP_VERSION="DA-UI 0.6.2 (2026-12-07)"
+APP_VERSION="DA-UI 0.7.0 (2026-12-07)"
 MIN_TARGET_VERSION="0.6.1"
 GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
 GHCR_IMAGE_REPO="ghcr.io/sudo-brew-tea/da-ui"
@@ -420,16 +420,29 @@ is_port_443_busy() {
 
 # ======================== 【步驟 1：語言選擇選單】 ========================
 select_language() {
-  local default_choice="1"
-  if [[ -f "${INSTALL_DIR}/.env" ]]; then
-    local saved_lang
+  local saved_lang=""
+  if [[ -n "${DAUI_CLI_LANG:-}" ]]; then
+    saved_lang="${DAUI_CLI_LANG}"
+  elif [[ -f "${INSTALL_DIR}/.env" ]]; then
     saved_lang="$(get_env_val "${INSTALL_DIR}/.env" "DAUI_CLI_LANG")"
+  fi
+
+  # 若由 da-ui 選單或自舉交接進入，且已有合法語系設定，直接沿用免重複選擇
+  if [[ "${DAUI_REEXECED:-0}" == "1" || "${DAUI_AUTO_LANG:-0}" == "1" ]]; then
     case "${saved_lang}" in
-      zh-CN) default_choice="2" ;;
-      en)    default_choice="3" ;;
-      *)     default_choice="1" ;;
+      zh-TW|zh-CN|en)
+        LANG_CODE="${saved_lang}"
+        return 0
+        ;;
     esac
   fi
+
+  local default_choice="1"
+  case "${saved_lang}" in
+    zh-CN) default_choice="2" ;;
+    en)    default_choice="3" ;;
+    *)     default_choice="1" ;;
+  esac
 
   echo ""
   echo -e "${CYAN}============================================================${NC}"
@@ -1076,6 +1089,32 @@ print_summary() {
   echo -e "${GREEN}======================================================================${NC}"
 }
 
+# 同步新版本原始碼後，若目標版本的 install.sh 支援自舉交接，立即 exec 切換至新版腳本繼續執行後續步驟
+handoff_to_synced_installer() {
+  if [[ "${DAUI_REEXECED:-0}" == "1" || "${USE_LOCAL}" == "true" ]]; then
+    return 0
+  fi
+  local synced_script="${INSTALL_DIR}/scripts/install.sh"
+  if [[ ! -f "${synced_script}" ]]; then
+    return 0
+  fi
+  if ! grep -q 'DAUI_REEXECED' "${synced_script}" 2>/dev/null; then
+    return 0
+  fi
+  local reexec_args=()
+  if [[ "${FORCE_BUILD}" == "true" ]]; then
+    reexec_args+=("--build")
+  fi
+  reexec_args+=("${REPO_BRANCH}")
+  exec env \
+    DAUI_REEXECED=1 \
+    DAUI_AUTO_LANG=1 \
+    DAUI_CLI_LANG="${LANG_CODE}" \
+    DAUI_INSTALL_DIR="${INSTALL_DIR}" \
+    DAUI_REPO_URL="${REPO_URL}" \
+    bash "${synced_script}" "${reexec_args[@]}"
+}
+
 # ======================== 【主流程入口】 ========================
 main() {
   local arg=""
@@ -1097,13 +1136,16 @@ main() {
     exit 1
   fi
 
-  # 第一步：語言選擇選單
+  # 第一步：語言選擇選單（由 da-ui 或自舉交接進入時自動沿用既定語系）
   select_language
 
-  # 檢查依賴、校驗目標版本與降級防護，再同步專案檔案
-  ensure_dependencies
-  validate_target_ref_and_downgrade
-  sync_repository
+  # 首次行程執行依賴檢查、版本／降級校驗與原始碼同步，完成後立即交棒給磁碟上的新版腳本
+  if [[ "${DAUI_REEXECED:-0}" != "1" ]]; then
+    ensure_dependencies
+    validate_target_ref_and_downgrade
+    sync_repository
+    handoff_to_synced_installer
+  fi
 
   # 第二步：自動偵測舊 .env（全新互動生成 vs. 升級保留補鍵）
   configure_env
