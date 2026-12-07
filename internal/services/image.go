@@ -60,14 +60,14 @@ func ValidateImageRef(ref string) (string, error) {
 		return ref, nil
 	}
 	if len(ref) > MaxExternalURLLen {
-		return "", fmt.Errorf("外部圖片網址過長（上限 %d 字元）", MaxExternalURLLen)
+		return "", fmt.Errorf("external image URL is too long (max %d characters)", MaxExternalURLLen)
 	}
 	if strings.ContainsRune(ref, '\x00') || strings.ContainsAny(ref, " \t\r\n\"'<>") {
-		return "", errors.New("外部圖片網址包含非法字元")
+		return "", errors.New("external image URL contains invalid characters")
 	}
 	u, err := url.Parse(ref)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return "", errors.New("圖片僅支援已上傳圖庫檔名，或以 https:// 開頭的外部圖片網址")
+		return "", errors.New("image must be an uploaded library filename or a valid https:// URL")
 	}
 	return ref, nil
 }
@@ -97,7 +97,7 @@ func detectImageFormat(raw []byte) (string, error) {
 	if len(raw) >= 12 && string(raw[0:4]) == "RIFF" && string(raw[8:12]) == "WEBP" {
 		return "webp", nil
 	}
-	return "", errors.New("不支援的圖片格式（僅接受標準 PNG、JPG 或 WebP）")
+	return "", errors.New("unsupported image format (only PNG, JPG, and WebP are allowed)")
 }
 
 // transcodeToCleanPNG 驗證魔術位元組與解析度後重新解碼並編碼為乾淨標準 PNG（徹底去 EXIF）。
@@ -110,10 +110,10 @@ func (s *ImageService) transcodeToCleanPNG(r io.Reader) (pngBytes []byte, width,
 
 	raw, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("讀取上傳檔案失敗: %w", err)
+		return nil, 0, 0, fmt.Errorf("failed to read uploaded file: %w", err)
 	}
 	if int64(len(raw)) > maxBytes {
-		return nil, 0, 0, &APIError{StatusCode: 413, Message: fmt.Sprintf("圖片檔案超過 %d MB 上限", maxMB)}
+		return nil, 0, 0, &APIError{StatusCode: 413, Message: fmt.Sprintf("image file exceeds %d MB limit", maxMB)}
 	}
 	if _, err := detectImageFormat(raw); err != nil {
 		return nil, 0, 0, &APIError{StatusCode: 400, Message: err.Error()}
@@ -122,24 +122,24 @@ func (s *ImageService) transcodeToCleanPNG(r io.Reader) (pngBytes []byte, width,
 	// 先檢查標頭尺寸，防止惡意高解析度圖片造成記憶體耗盡
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return nil, 0, 0, &APIError{StatusCode: 400, Message: "無法解析圖片標頭，檔案可能已損毀"}
+		return nil, 0, 0, &APIError{StatusCode: 400, Message: "failed to decode image header; file may be corrupted"}
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > MaxImageDim || cfg.Height > MaxImageDim {
 		return nil, 0, 0, &APIError{
 			StatusCode: 400,
-			Message:    fmt.Sprintf("圖片解析度超出上限（允許 1x1 至 %dx%d）", MaxImageDim, MaxImageDim),
+			Message:    fmt.Sprintf("image dimensions out of bounds (allowed: 1x1 to %dx%d)", MaxImageDim, MaxImageDim),
 		}
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, 0, 0, &APIError{StatusCode: 400, Message: "圖片解碼失敗，請確認檔案完整無損"}
+		return nil, 0, 0, &APIError{StatusCode: 400, Message: "failed to decode image; please verify the file is intact"}
 	}
 
 	var out bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.DefaultCompression}
 	if err := enc.Encode(&out, img); err != nil {
-		return nil, 0, 0, fmt.Errorf("轉換標準 PNG 失敗: %w", err)
+		return nil, 0, 0, fmt.Errorf("failed to encode PNG: %w", err)
 	}
 	return out.Bytes(), cfg.Width, cfg.Height, nil
 }
@@ -180,7 +180,7 @@ func (s *ImageService) SaveUserImage(userID int64, origName string, r io.Reader)
 	if cnt >= MaxImagesPerUser {
 		return nil, &APIError{
 			StatusCode: 400,
-			Message:    fmt.Sprintf("個人圖片庫已達上限（最多 %d 張），請先刪除舊圖再上傳", MaxImagesPerUser),
+			Message:    fmt.Sprintf("Personal image library limit reached (max %d images); delete an old image first", MaxImagesPerUser),
 		}
 	}
 
@@ -254,7 +254,7 @@ func (s *ImageService) UserOwnsImage(userID int64, filename string) bool {
 // DeleteUserImage 刪除個人圖片庫內單張圖片並清除所有預設檔對該圖的引用。
 func (s *ImageService) DeleteUserImage(userID int64, filename string) error {
 	if !IsValidLocalPNGName(filename) {
-		return &APIError{StatusCode: 400, Message: "無效的圖片檔名"}
+		return &APIError{StatusCode: 400, Message: "invalid image filename"}
 	}
 	res, err := s.Store.DB.Exec(`DELETE FROM user_images WHERE user_id = ? AND filename = ?`, userID, filename)
 	if err != nil {
@@ -262,7 +262,7 @@ func (s *ImageService) DeleteUserImage(userID int64, filename string) error {
 	}
 	aff, _ := res.RowsAffected()
 	if aff == 0 {
-		return &APIError{StatusCode: 404, Message: "找不到指定圖片"}
+		return &APIError{StatusCode: 404, Message: "image not found"}
 	}
 	_, _ = s.Store.DB.Exec(`UPDATE user_instances SET large_image = '' WHERE user_id = ? AND large_image = ?`, userID, filename)
 	_, _ = s.Store.DB.Exec(`UPDATE user_instances SET small_image = '' WHERE user_id = ? AND small_image = ?`, userID, filename)

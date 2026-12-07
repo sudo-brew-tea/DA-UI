@@ -424,5 +424,7 @@
   "sub_sch_act_stop_short": "Stop",
   "sub_sch_default_name": "Schedule Rule",
   "adm_reset_2fa_btn": "Reset 2FA",
-  "adm_reset_2fa_confirm": "Disable personal 2FA and revoke all active sessions for user: "
+  "adm_reset_2fa_confirm": "Disable personal 2FA and revoke all active sessions for user: ",
+  "pv_playing_on_ps": "Playing on PlayStation",
+  "pv_playing_on_xbox": "Playing on Xbox"
 }

@@ -424,5 +424,7 @@
   "sub_sch_act_stop_short": "停止槽位",
   "sub_sch_default_name": "排程規則",
   "adm_reset_2fa_btn": "重置 2FA",
-  "adm_reset_2fa_confirm": "確定要強制關閉此用戶的個人 2FA 並登出其所有舊 Session？帳號："
+  "adm_reset_2fa_confirm": "確定要強制關閉此用戶的個人 2FA 並登出其所有舊 Session？帳號：",
+  "pv_playing_on_ps": "正在 PlayStation 上遊玩",
+  "pv_playing_on_xbox": "正在 Xbox 上遊玩"
 }

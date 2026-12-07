@@ -43,13 +43,13 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if rawKey == "" {
-		middleware.WriteError(w, http.StatusUnauthorized, "缺少 Webhook API Key（請帶入 X-API-Key 或 Authorization: Bearer）")
+		middleware.WriteError(w, http.StatusUnauthorized, "Missing Webhook API Key (provide X-API-Key or Authorization: Bearer)")
 		return
 	}
 
 	u, err := a.Store.GetUserByWebhookHash(crypto.HashAPIKey(rawKey))
 	if err != nil {
-		middleware.WriteError(w, http.StatusUnauthorized, "無效或已停用的 Webhook API Key")
+		middleware.WriteError(w, http.StatusUnauthorized, "Invalid or disabled Webhook API Key")
 		return
 	}
 
@@ -67,7 +67,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 		slot = 1
 	}
 	if slot < 1 || slot > db.TotalPresetSlots {
-		middleware.WriteError(w, http.StatusBadRequest, "無效的預設檔編號（1~4）")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid preset slot (1-4)")
 		return
 	}
 
@@ -90,7 +90,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 	if hasWebhookOverrides(&req) {
 		inst, gerr := a.Discord.GetInstance(u.ID, slot)
 		if gerr != nil {
-			middleware.WriteError(w, http.StatusNotFound, "找不到指定的預設檔")
+			middleware.WriteError(w, http.StatusNotFound, "Preset slot not found")
 			return
 		}
 		maxLen := a.Cfg.Get().Limits.MaxTextLen
@@ -133,7 +133,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 		if req.Platform != nil {
 			p := strings.ToLower(strings.TrimSpace(*req.Platform))
 			if !services.AllowedPlatforms[p] {
-				middleware.WriteError(w, http.StatusBadRequest, "無效的 platform")
+				middleware.WriteError(w, http.StatusBadRequest, "Invalid platform")
 				return
 			}
 			if p != inst.Platform {
@@ -143,7 +143,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ActivityType != nil {
 			if !services.AllowedActivityTypes[*req.ActivityType] {
-				middleware.WriteError(w, http.StatusBadRequest, "無效的 activity_type")
+				middleware.WriteError(w, http.StatusBadRequest, "Invalid activity_type")
 				return
 			}
 			if *req.ActivityType != inst.ActivityType {
@@ -158,7 +158,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if services.IsValidLocalPNGName(ref) && ref != inst.LargeImage && !a.Images.UserOwnsImage(u.ID, ref) {
-				middleware.WriteError(w, http.StatusForbidden, "無權引用非本人圖庫之本地圖片")
+				middleware.WriteError(w, http.StatusForbidden, "Cannot reference a local image that does not belong to your library")
 				return
 			}
 			newLarge = ref
@@ -170,7 +170,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if services.IsValidLocalPNGName(ref) && ref != inst.SmallImage && !a.Images.UserOwnsImage(u.ID, ref) {
-				middleware.WriteError(w, http.StatusForbidden, "無權引用非本人圖庫之本地圖片")
+				middleware.WriteError(w, http.StatusForbidden, "Cannot reference a local image that does not belong to your library")
 				return
 			}
 			newSmall = ref
@@ -178,7 +178,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 		if req.TimerMode != nil {
 			tm := strings.ToLower(strings.TrimSpace(*req.TimerMode))
 			if !services.AllowedTimerModes[tm] {
-				middleware.WriteError(w, http.StatusBadRequest, "無效的 timer_mode")
+				middleware.WriteError(w, http.StatusBadRequest, "Invalid timer_mode")
 				return
 			}
 			newTimer = tm
@@ -193,7 +193,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 			newPMax = *req.PartyMax
 		}
 		if newPSize < 0 || newPMax < 0 || newPMax > 999 || (newPSize > 0 && newPMax < newPSize) {
-			middleware.WriteError(w, http.StatusBadRequest, "無效的隊伍人數設定")
+			middleware.WriteError(w, http.StatusBadRequest, "Invalid party size settings")
 			return
 		}
 
@@ -248,7 +248,7 @@ func (a *App) handleWebhookTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 		middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "updated", "slot": slot})
 	default:
-		middleware.WriteError(w, http.StatusBadRequest, "不支援的 action（允許：start_exclusive / start / push / stop / stop_all / update）")
+		middleware.WriteError(w, http.StatusBadRequest, "Unsupported action (allowed: start_exclusive, start, push, stop, stop_all, or update)")
 	}
 }
 

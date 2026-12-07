@@ -115,7 +115,7 @@ func (a *App) handleServiceErr(w http.ResponseWriter, err error) {
 		return
 	}
 	log.Printf("[http] internal error: %v", err)
-	middleware.WriteError(w, http.StatusInternalServerError, "伺服器內部錯誤，請稍後再試或檢查服務日誌")
+	middleware.WriteError(w, http.StatusInternalServerError, "Internal server error; please try again later or check server logs")
 }
 
 // decodeStrictJSON 嚴格解析 JSON 請求體（禁止未知欄位、防溢出、拒絕尾端多餘內容）。
@@ -124,18 +124,18 @@ func decodeStrictJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		if middleware.IsBodyTooLarge(err) {
-			middleware.WriteError(w, http.StatusRequestEntityTooLarge, "請求內容超過上限，已觸發防溢出保護")
+			middleware.WriteError(w, http.StatusRequestEntityTooLarge, "Request body exceeds size limit")
 			return false
 		}
 		if errors.Is(err, io.EOF) {
-			middleware.WriteError(w, http.StatusBadRequest, "請求內容不可為空")
+			middleware.WriteError(w, http.StatusBadRequest, "Request body must not be empty")
 			return false
 		}
-		middleware.WriteError(w, http.StatusBadRequest, "JSON 格式或欄位不正確："+err.Error())
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid JSON format or fields: "+err.Error())
 		return false
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		middleware.WriteError(w, http.StatusBadRequest, "請求包含多餘的 JSON 內容")
+		middleware.WriteError(w, http.StatusBadRequest, "Request contains trailing JSON content")
 		return false
 	}
 	return true
@@ -181,19 +181,19 @@ func (a *App) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 
 func cleanStrictText(val string, maxLen int, field string, allowEmpty bool) (string, error) {
 	if strings.ContainsRune(val, '\x00') {
-		return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("欄位 %s 不可包含空字元", field)}
+		return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("Field %s must not contain NUL characters", field)}
 	}
 	for _, r := range val {
 		if unicode.IsControl(r) && r != '\t' {
-			return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("欄位 %s 包含非法控制字元", field)}
+			return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("Field %s contains invalid control characters", field)}
 		}
 	}
 	cleaned := strings.TrimSpace(val)
 	if !allowEmpty && cleaned == "" {
-		return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("欄位 %s 不可為空", field)}
+		return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("Field %s is required", field)}
 	}
 	if len([]rune(cleaned)) > maxLen || len(cleaned) > maxLen*4 {
-		return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("欄位 %s 超過長度上限（最多 %d 字元）", field, maxLen)}
+		return "", &services.APIError{StatusCode: 400, Message: fmt.Sprintf("Field %s exceeds maximum length (%d characters)", field, maxLen)}
 	}
 	return cleaned, nil
 }
@@ -210,7 +210,7 @@ func cleanHTTPURL(val, field string, maxLen int) (string, error) {
 	if perr != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", &services.APIError{
 			StatusCode: 400,
-			Message:    fmt.Sprintf("欄位 %s 僅允許標準網頁連結（須以 https:// 或 http:// 開頭）", field),
+			Message:    fmt.Sprintf("Field %s must be a valid HTTP/HTTPS URL", field),
 		}
 	}
 	return s, nil
@@ -221,7 +221,7 @@ func parseSlotParam(r *http.Request) (int, error) {
 	if err != nil || slot < 1 || slot > db.TotalPresetSlots {
 		return 0, &services.APIError{
 			StatusCode: 400,
-			Message:    fmt.Sprintf("無效的預設檔編號（僅允許 1 ~ %d）", db.TotalPresetSlots),
+			Message:    fmt.Sprintf("Invalid preset slot number (allowed: 1-%d)", db.TotalPresetSlots),
 		}
 	}
 	return slot, nil
@@ -231,7 +231,7 @@ func parseSlotParam(r *http.Request) (int, error) {
 func (a *App) resolveTargetUser(r *http.Request, allowAdminSlug bool) (*db.User, error) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
-		return nil, &services.APIError{StatusCode: 401, Message: "請先登入"}
+		return nil, &services.APIError{StatusCode: 401, Message: "Authentication required"}
 	}
 	if !allowAdminSlug || middleware.GetAuthScope(r.Context()) != "web" {
 		return viewer, nil
@@ -241,14 +241,14 @@ func (a *App) resolveTargetUser(r *http.Request, allowAdminSlug bool) (*db.User,
 		return viewer, nil
 	}
 	if !slugRe.MatchString(slug) {
-		return nil, &services.APIError{StatusCode: 400, Message: "無效的小後臺代碼"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Invalid subpanel slug"}
 	}
 	if viewer.Role != "admin" {
-		return nil, &services.APIError{StatusCode: 403, Message: "無權存取其他用戶的小後臺"}
+		return nil, &services.APIError{StatusCode: 403, Message: "Access denied to another user's subpanel"}
 	}
 	target, err := a.Store.GetUserBySlug(slug)
 	if err != nil {
-		return nil, &services.APIError{StatusCode: 404, Message: "找不到指定的小後臺用戶"}
+		return nil, &services.APIError{StatusCode: 404, Message: "Target user not found"}
 	}
 	return target, nil
 }
@@ -256,7 +256,7 @@ func (a *App) resolveTargetUser(r *http.Request, allowAdminSlug bool) (*db.User,
 func (a *App) serveWebFile(w http.ResponseWriter, r *http.Request, relPath string) {
 	full := filepath.Join(a.Cfg.Env.WebDir, filepath.FromSlash(relPath))
 	if _, err := os.Stat(full); err != nil {
-		middleware.WriteError(w, http.StatusNotFound, "前端介面檔案尚未部署："+relPath)
+		middleware.WriteError(w, http.StatusNotFound, "Frontend asset not found: "+relPath)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
@@ -427,31 +427,31 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 	canManual := services.TargetCanManualJSON(target)
 
 	if ((req.ManualMode != nil && *req.ManualMode) || (req.ManualJSON != nil && strings.TrimSpace(*req.ManualJSON) != "")) && !canManual {
-		return nil, &services.APIError{StatusCode: 403, Message: "此帳號目前未開啟「純手動配置」權限，請由管理員於大後臺開啟"}
+		return nil, &services.APIError{StatusCode: 403, Message: "Manual JSON mode is not enabled for this account; contact an administrator"}
 	}
 
 	if !services.AllowedActivityTypes[req.ActivityType] {
-		return nil, &services.APIError{StatusCode: 400, Message: "無效的活動類型（僅允許 0/2/3/5）"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Invalid activity type (allowed: 0, 2, 3, or 5)"}
 	}
 	plat := strings.ToLower(strings.TrimSpace(req.Platform))
 	if plat == "" {
 		plat = "desktop"
 	}
 	if !services.AllowedPlatforms[plat] {
-		return nil, &services.APIError{StatusCode: 400, Message: "無效的顯示平台類型"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Unsupported platform value"}
 	}
 	if !services.AllowedStatusDisplay[req.StatusDisplayType] {
-		return nil, &services.APIError{StatusCode: 400, Message: "無效的成員欄優先顯示設定（僅允許 0/1/2）"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Invalid status_display_type (allowed: 0, 1, or 2)"}
 	}
 	timerMode := strings.ToLower(strings.TrimSpace(req.TimerMode))
 	if timerMode == "" {
 		timerMode = "elapsed"
 	}
 	if !services.AllowedTimerModes[timerMode] {
-		return nil, &services.APIError{StatusCode: 400, Message: "無效的計時器模式（elapsed / countdown / custom_start / none）"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Invalid timer mode (allowed: elapsed, countdown, custom_start, or none)"}
 	}
 	if req.PartySize < 0 || req.PartyMax < 0 || req.PartyMax > 999 || (req.PartySize > 0 && req.PartyMax < req.PartySize) {
-		return nil, &services.APIError{StatusCode: 400, Message: "隊伍人數格式無效（最大值須大於等於目前人數，上限 999）"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Invalid party size (max must be >= current size, upper limit 999)"}
 	}
 
 	profileName, err := cleanStrictText(req.ProfileName, 32, "profile_name", false)
@@ -504,7 +504,7 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 		return nil, err
 	}
 	if (b1Label == "") != (b1URL == "") {
-		return nil, &services.APIError{StatusCode: 400, Message: "底部按鈕 1 的文字與連結必須同時填寫或同時留空"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Button 1 label and URL must both be filled or both be empty"}
 	}
 
 	b2Label, err := cleanStrictText(req.Button2Label, 32, "button2_label", true)
@@ -516,12 +516,12 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 		return nil, err
 	}
 	if (b2Label == "") != (b2URL == "") {
-		return nil, &services.APIError{StatusCode: 400, Message: "底部按鈕 2 的文字與連結必須同時填寫或同時留空"}
+		return nil, &services.APIError{StatusCode: 400, Message: "Button 2 label and URL must both be filled or both be empty"}
 	}
 
 	prev, err := a.Discord.GetInstance(target.ID, slot)
 	if err != nil {
-		return nil, &services.APIError{StatusCode: 404, Message: "找不到指定的預設檔"}
+		return nil, &services.APIError{StatusCode: 404, Message: "Preset slot not found"}
 	}
 
 	// 圖片參考欄位：若未傳則保留原值；若傳本地檔名則驗證歸屬權
@@ -532,7 +532,7 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 			return nil, &services.APIError{StatusCode: 400, Message: verr.Error()}
 		}
 		if services.IsValidLocalPNGName(ref) && ref != prev.LargeImage && !a.Images.UserOwnsImage(target.ID, ref) {
-			return nil, &services.APIError{StatusCode: 403, Message: "無權引用不屬於個人圖庫的本地圖片"}
+			return nil, &services.APIError{StatusCode: 403, Message: "Cannot reference a local image that does not belong to your library"}
 		}
 		largeImg = ref
 	}
@@ -543,7 +543,7 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 			return nil, &services.APIError{StatusCode: 400, Message: verr.Error()}
 		}
 		if services.IsValidLocalPNGName(ref) && ref != prev.SmallImage && !a.Images.UserOwnsImage(target.ID, ref) {
-			return nil, &services.APIError{StatusCode: 403, Message: "無權引用不屬於個人圖庫的本地圖片"}
+			return nil, &services.APIError{StatusCode: 403, Message: "Cannot reference a local image that does not belong to your library"}
 		}
 		smallImg = ref
 	}
@@ -568,7 +568,7 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 		}
 		if newManualMode {
 			if newManualJSON == "" {
-				return nil, &services.APIError{StatusCode: 400, Message: "啟用純手動 JSON 模式時，JSON 內容不可為空"}
+				return nil, &services.APIError{StatusCode: 400, Message: "Manual JSON content cannot be empty when manual mode is enabled"}
 			}
 			cid := cfg.DiscordReserved.ClientID
 			if cid == "" {
@@ -622,17 +622,17 @@ func (a *App) updateInstanceCore(ctx context.Context, target *db.User, slot int,
 		if req.IsEnabled {
 			res, perr := a.Discord.PushInstance(ctx, target.ID, slot, false, needRecreate)
 			if perr != nil {
-				syncNote = "（即時同步失敗：" + perr.Error() + "）"
+				syncNote = " (live sync failed: " + perr.Error() + ")"
 			} else {
 				recreateTag := ""
 				if needRecreate {
-					recreateTag = "（已自動重建會話套用新模式／平台）"
+					recreateTag = " (session recreated for new mode/platform)"
 				}
-				syncNote = "，並已即時同步至 Discord" + recreateTag + res.Note
+				syncNote = " — synced live to Discord" + recreateTag + res.Note
 			}
 		} else {
 			_ = a.Discord.StopInstance(ctx, target.ID, slot, true)
-			syncNote = "（因已停用此預設檔，已自動停止推播）"
+			syncNote = " (presence stopped because this preset was disabled)"
 		}
 	}
 

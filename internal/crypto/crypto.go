@@ -54,14 +54,14 @@ func NewService(dataDir, envMasterKey string) (*Service, error) {
 	if envMasterKey != "" {
 		b, err := hex.DecodeString(strings.TrimSpace(envMasterKey))
 		if err != nil || len(b) != 32 {
-			return nil, errors.New("DAUI_MASTER_KEY 格式錯誤：必須為 64 字元 Hex（32 bytes）")
+			return nil, errors.New("invalid DAUI_MASTER_KEY format: must be 64 hex characters (32 bytes)")
 		}
 		master = b
 		source = "env"
 	} else if raw, err := os.ReadFile(keyFile); err == nil {
 		b, derr := hex.DecodeString(strings.TrimSpace(string(raw)))
 		if derr != nil || len(b) != 32 {
-			return nil, fmt.Errorf("獨立金鑰檔 %s 損毀或長度非 32 bytes", keyFile)
+			return nil, fmt.Errorf("master key file %s is corrupted or not 32 bytes", keyFile)
 		}
 		master = b
 		source = "file"
@@ -73,7 +73,7 @@ func NewService(dataDir, envMasterKey string) (*Service, error) {
 		}
 		tmp := keyFile + ".tmp"
 		if werr := os.WriteFile(tmp, []byte(hex.EncodeToString(master)+"\n"), 0o600); werr != nil {
-			return nil, fmt.Errorf("寫入 master.key 失敗: %w", werr)
+			return nil, fmt.Errorf("failed to write master.key: %w", werr)
 		}
 		if rerr := os.Rename(tmp, keyFile); rerr != nil {
 			_ = os.Remove(tmp)
@@ -82,7 +82,7 @@ func NewService(dataDir, envMasterKey string) (*Service, error) {
 		_ = os.Chmod(keyFile, 0o600)
 		source = "generated"
 	} else {
-		return nil, fmt.Errorf("讀取 master.key 失敗: %w", err)
+		return nil, fmt.Errorf("failed to read master.key: %w", err)
 	}
 
 	return &Service{
@@ -127,11 +127,11 @@ func (s *Service) Decrypt(blob string) (string, error) {
 		return "", nil
 	}
 	if !strings.HasPrefix(blob, gcmPrefix) {
-		return "", errors.New("不支援的密文前綴")
+		return "", errors.New("unsupported ciphertext prefix")
 	}
 	parts := strings.SplitN(strings.TrimPrefix(blob, gcmPrefix), ":", 2)
 	if len(parts) != 2 {
-		return "", errors.New("密文格式不完整")
+		return "", errors.New("malformed ciphertext format")
 	}
 	nonce, err := hex.DecodeString(parts[0])
 	if err != nil {
@@ -150,11 +150,11 @@ func (s *Service) Decrypt(blob string) (string, error) {
 		return "", err
 	}
 	if len(nonce) != gcm.NonceSize() {
-		return "", errors.New("無效的 Nonce 長度")
+		return "", errors.New("invalid nonce length")
 	}
 	pt, err := gcm.Open(nil, nonce, ct, []byte("daui-v1"))
 	if err != nil {
-		return "", errors.New("密文解密或認證驗證失敗（請確認 master.key 是否正確）")
+		return "", errors.New("decryption or authentication failed (verify master.key)")
 	}
 	return string(pt), nil
 }
@@ -214,7 +214,7 @@ func (s *Service) signingKeyForScope(scope string) ([]byte, error) {
 	case "activity":
 		return s.actSignKey, nil
 	default:
-		return nil, errors.New("未知的 Token Scope")
+		return nil, errors.New("unknown token scope")
 	}
 }
 
@@ -254,32 +254,32 @@ func (s *Service) VerifyToken(tokenStr, expectedScope string) (*TokenClaims, err
 	}
 	parts := strings.Split(tokenStr, ".")
 	if len(parts) != 3 || parts[0] != jwtHeaderB64 {
-		return nil, errors.New("無效的憑證格式")
+		return nil, errors.New("invalid token format")
 	}
 	signingInput := parts[0] + "." + parts[1]
 	sigBytes, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return nil, errors.New("無效的憑證簽章編碼")
+		return nil, errors.New("invalid token signature encoding")
 	}
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(signingInput))
 	if !hmac.Equal(sigBytes, mac.Sum(nil)) {
-		return nil, errors.New("憑證簽章驗證失敗")
+		return nil, errors.New("token signature verification failed")
 	}
 
 	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return nil, errors.New("無效的憑證內容")
+		return nil, errors.New("invalid token payload")
 	}
 	var claims TokenClaims
 	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
 		return nil, err
 	}
 	if claims.Scope != expectedScope {
-		return nil, errors.New("憑證作用域不符")
+		return nil, errors.New("token scope mismatch")
 	}
 	if time.Now().Unix() >= claims.ExpiresAt {
-		return nil, errors.New("憑證已過期")
+		return nil, errors.New("token expired")
 	}
 	return &claims, nil
 }

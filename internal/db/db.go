@@ -43,7 +43,7 @@ func Open(dataDir string) (*Store, error) {
 
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("開啟 SQLite 失敗: %w", err)
+		return nil, fmt.Errorf("failed to open SQLite database: %w", err)
 	}
 	// 單連線序列寫入搭配 WAL 模式，完全消除高併發下的 SQLITE_BUSY 競爭
 	conn.SetMaxOpenConns(1)
@@ -51,7 +51,7 @@ func Open(dataDir string) (*Store, error) {
 
 	if err := conn.Ping(); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("測試 SQLite 連線失敗: %w", err)
+		return nil, fmt.Errorf("failed to ping SQLite database: %w", err)
 	}
 
 	s := &Store{DB: conn, Path: dbPath}
@@ -104,7 +104,7 @@ func (s *Store) migrate() error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			user_id INTEGER NOT NULL,
 			slot_index INTEGER NOT NULL CHECK(slot_index BETWEEN 1 AND 4),
-			profile_name TEXT NOT NULL DEFAULT '預設檔',
+			profile_name TEXT NOT NULL DEFAULT 'Preset',
 			display_title TEXT NOT NULL DEFAULT 'DA-UI Activity',
 			activity_type INTEGER NOT NULL DEFAULT 0,
 			platform TEXT NOT NULL DEFAULT 'desktop',
@@ -187,7 +187,7 @@ func (s *Store) migrate() error {
 		`CREATE TABLE IF NOT EXISTS schedules (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			user_id INTEGER NOT NULL,
-			name TEXT NOT NULL DEFAULT '排程規則',
+			name TEXT NOT NULL DEFAULT 'Schedule Rule',
 			enabled INTEGER NOT NULL DEFAULT 1,
 			days_of_week TEXT NOT NULL DEFAULT '0,1,2,3,4,5,6',
 			trigger_time TEXT NOT NULL,
@@ -215,7 +215,7 @@ func (s *Store) migrate() error {
 
 	for _, q := range stmts {
 		if _, err := s.DB.Exec(q); err != nil {
-			return fmt.Errorf("資料庫遷移失敗 (%s): %w", q[:minInt(len(q), 60)], err)
+			return fmt.Errorf("database migration failed (%s): %w", q[:minInt(len(q), 60)], err)
 		}
 	}
 	return s.ensureSchemaVersion()
@@ -249,7 +249,7 @@ func (s *Store) SchemaVersion() (int, error) {
 	}
 	v, perr := strconv.Atoi(strings.TrimSpace(raw))
 	if perr != nil || v < 0 {
-		return 0, fmt.Errorf("無效的資料庫 schema_version：%q", raw)
+		return 0, fmt.Errorf("invalid database schema_version: %q", raw)
 	}
 	return v, nil
 }
@@ -265,11 +265,11 @@ func (s *Store) ensureSchemaVersion() error {
 		cur = 1
 	}
 	if cur > CurrentSchemaVersion {
-		return fmt.Errorf("資料庫結構版本 (v%d) 高於目前程式支援上限 (v%d)，為防資料損毀已中止啟動，請升級 DA-UI 或從對應版本快照還原", cur, CurrentSchemaVersion)
+		return fmt.Errorf("database schema version (v%d) is newer than supported (v%d); startup aborted to prevent corruption — upgrade DA-UI or restore a matching backup", cur, CurrentSchemaVersion)
 	}
 	for v := cur; v < CurrentSchemaVersion; v++ {
 		if err := s.applyMigration(v); err != nil {
-			return fmt.Errorf("執行資料庫結構遷移 v%d -> v%d 失敗: %w", v, v+1, err)
+			return fmt.Errorf("database schema migration v%d -> v%d failed: %w", v, v+1, err)
 		}
 		if err := s.SetMeta("schema_version", strconv.Itoa(v+1)); err != nil {
 			return err
@@ -408,14 +408,14 @@ func (s *Store) EnsureAdmin(initUser, initPass string, forceReset bool) (usernam
 func (s *Store) EnsureUserSlots(userID int64, username string) error {
 	now := UTCNow()
 	for slot := 1; slot <= TotalPresetSlots; slot++ {
-		title := fmt.Sprintf("預設活動 #%d", slot)
+		title := fmt.Sprintf("Preset Activity #%d", slot)
 		if slot == 1 {
-			title = fmt.Sprintf("%s 的活動狀態", username)
+			title = fmt.Sprintf("%s's Activity", username)
 		}
 		_, err := s.DB.Exec(`
 			INSERT OR IGNORE INTO user_instances (user_id, slot_index, profile_name, display_title, updated_at)
 			VALUES (?, ?, ?, ?, ?)`,
-			userID, slot, fmt.Sprintf("預設檔 #%d", slot), title, now,
+			userID, slot, fmt.Sprintf("Preset #%d", slot), title, now,
 		)
 		if err != nil {
 			return err

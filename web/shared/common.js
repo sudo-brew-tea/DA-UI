@@ -177,20 +177,20 @@
       const bCancel = document.createElement('button');
       bCancel.type = 'button';
       bCancel.className = 'sec w-full';
-      bCancel.textContent = opts.cancelText || this.t('cancel', '取消');
+      bCancel.textContent = opts.cancelText || this.t('cancel', 'Cancel');
       bCancel.onclick = () => this.closeModal(false);
 
       const bOk = document.createElement('button');
       bOk.type = 'button';
       bOk.className = (opts.btnClass || 'warn') + ' w-full';
-      bOk.textContent = opts.confirmText || this.t('confirm', '確認繼續');
+      bOk.textContent = opts.confirmText || this.t('confirm', 'Confirm');
       bOk.onclick = () => this.closeModal(true);
 
       row.appendChild(bCancel);
       row.appendChild(bOk);
       wrap.appendChild(row);
 
-      this.openModal(title || this.t('confirm', '確認操作'), wrap);
+      this.openModal(title || this.t('confirm', 'Confirm'), wrap);
       return new Promise(resolve => {
         this._modalResolve = resolve;
       });
@@ -212,12 +212,12 @@
         }
         if (btn) {
           const old = btn.textContent;
-          btn.textContent = this.t('copied', '已複製');
+          btn.textContent = this.t('copied', 'Copied');
           setTimeout(() => { btn.textContent = old; }, 1300);
         }
-        this.toast(this.t('copied', '已複製'), 'ok', 1800);
+        this.toast(this.t('copied', 'Copied'), 'ok', 1800);
       } catch (_) {
-        this.toast(this.t('copy_fail', '複製失敗，請手動複製：') + text, 'err', 4500);
+        this.toast(this.t('copy_fail', 'Copy failed, please copy manually: ') + text, 'err', 4500);
       }
     },
 

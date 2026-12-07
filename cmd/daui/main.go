@@ -23,22 +23,22 @@ import (
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
-	log.Printf("[boot] 正在啟動 %s ...", config.AppVersion)
+	log.Printf("[boot] Starting %s ...", config.AppVersion)
 
 	cfgMgr, err := config.Load()
 	if err != nil {
-		log.Fatalf("[boot] 載入設定失敗: %v", err)
+		log.Fatalf("[boot] Failed to load configuration: %v", err)
 	}
 
 	crySvc, err := crypto.NewService(cfgMgr.Env.DataDir, cfgMgr.Env.MasterKeyEnv)
 	if err != nil {
-		log.Fatalf("[boot] 初始化加密金鑰失敗: %v", err)
+		log.Fatalf("[boot] Failed to initialize master encryption key: %v", err)
 	}
-	log.Printf("[boot] 主加密金鑰已就緒（來源：%s）", crySvc.KeySource)
+	log.Printf("[boot] Master encryption key ready (source: %s)", crySvc.KeySource)
 
 	store, err := db.Open(cfgMgr.Env.DataDir)
 	if err != nil {
-		log.Fatalf("[boot] 初始化資料庫失敗: %v", err)
+		log.Fatalf("[boot] Failed to initialize database: %v", err)
 	}
 
 	adminUser, plainPass, createdOrReset, err := store.EnsureAdmin(
@@ -48,19 +48,19 @@ func main() {
 	)
 	if err != nil {
 		_ = store.Close()
-		log.Fatalf("[boot] 初始化管理員帳號失敗: %v", err)
+		log.Fatalf("[boot] Failed to initialize administrator account: %v", err)
 	}
 
 	if createdOrReset {
 		log.Println("==================================================================")
-		log.Printf("  %s 首次啟動／管理員帳號初始化資訊", config.AppVersion)
-		log.Printf("  大後臺登入網址：https://%s%s", cfgMgr.Env.Domain, cfgMgr.AdminPath())
-		log.Printf("  管理員帳號    ：%s", adminUser)
-		log.Printf("  管理員密碼    ：%s", plainPass)
-		log.Println("  （請妥善保存此憑證，後續啟動將不再重複印出明文密碼）")
+		log.Printf("  %s Initial Setup / Admin Credentials", config.AppVersion)
+		log.Printf("  Admin Console URL : https://%s%s", cfgMgr.Env.Domain, cfgMgr.AdminPath())
+		log.Printf("  Admin Username    : %s", adminUser)
+		log.Printf("  Admin Password    : %s", plainPass)
+		log.Println("  (Save these credentials securely; plaintext password will not be printed again)")
 		log.Println("==================================================================")
 	} else {
-		log.Printf("[boot] 管理員帳號已就緒：%s | 大後臺入口：https://%s%s", adminUser, cfgMgr.Env.Domain, cfgMgr.AdminPath())
+		log.Printf("[boot] Admin account ready: %s | Admin URL: https://%s%s", adminUser, cfgMgr.Env.Domain, cfgMgr.AdminPath())
 	}
 
 	rootCtx, stopSignal := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -110,7 +110,7 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("[boot] HTTP 服務已監聽於 http://%s（網域：%s）", addr, cfgMgr.Env.Domain)
+		log.Printf("[boot] HTTP server listening on http://%s (domain: %s)", addr, cfgMgr.Env.Domain)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -119,27 +119,27 @@ func main() {
 	listenFailed := false
 	select {
 	case <-rootCtx.Done():
-		log.Println("[shutdown] 收到停機訊號，開始優雅關閉...")
+		log.Println("[shutdown] Received shutdown signal, stopping gracefully...")
 	case sErr := <-errCh:
 		listenFailed = true
-		log.Printf("[fatal] HTTP 服務異常中止: %v", sErr)
+		log.Printf("[fatal] HTTP server stopped unexpectedly: %v", sErr)
 		stopSignal()
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("[shutdown] HTTP 服務關閉警告: %v", err)
+		log.Printf("[shutdown] HTTP server shutdown warning: %v", err)
 	}
 
 	<-workerDone
 	_, _ = store.DB.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`)
 	if err := store.Close(); err != nil {
-		log.Printf("[shutdown] 資料庫關閉警告: %v", err)
+		log.Printf("[shutdown] Database close warning: %v", err)
 	}
 	if listenFailed {
 		os.Exit(1)
 	}
-	log.Println("[shutdown] DA-UI 已安全停機。")
+	log.Println("[shutdown] DA-UI stopped cleanly.")
 }
 

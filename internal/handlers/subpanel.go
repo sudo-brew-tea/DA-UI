@@ -68,12 +68,12 @@ func (a *App) registerSubpanelRoutes(mux *http.ServeMux) {
 func (a *App) handleSubpanelPage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	if !slugRe.MatchString(slug) {
-		middleware.WriteError(w, http.StatusNotFound, "無效的小後臺路徑")
+		middleware.WriteError(w, http.StatusNotFound, "Invalid subpanel path")
 		return
 	}
 	u, err := a.Store.GetUserBySlug(slug)
 	if err != nil || !u.IsActive {
-		middleware.WriteError(w, http.StatusNotFound, "找不到該小後臺或已被管理員停用")
+		middleware.WriteError(w, http.StatusNotFound, "User panel not found or disabled")
 		return
 	}
 	a.serveWebFile(w, r, "subpanel/index.html")
@@ -262,12 +262,12 @@ func (a *App) handleMyUploadImage(w http.ResponseWriter, r *http.Request) {
 func (a *App) uploadImageForUser(w http.ResponseWriter, r *http.Request, target *db.User) {
 	maxMB := a.Cfg.Get().Limits.MaxImageMB
 	if err := r.ParseMultipartForm(int64(maxMB+1) << 20); err != nil {
-		middleware.WriteError(w, http.StatusBadRequest, "無法解析上傳表單或檔案過大")
+		middleware.WriteError(w, http.StatusBadRequest, "Failed to parse upload form or file too large")
 		return
 	}
 	file, hdr, err := r.FormFile("file")
 	if err != nil {
-		middleware.WriteError(w, http.StatusBadRequest, "請先選擇圖片檔案（PNG / JPG / WebP）")
+		middleware.WriteError(w, http.StatusBadRequest, "Please select an image file (PNG, JPG, or WebP)")
 		return
 	}
 	defer file.Close()
@@ -379,7 +379,7 @@ func normalizeScheduleReq(req *scheduleReq) error {
 	req.Name = name
 
 	if !hhmmRe.MatchString(strings.TrimSpace(req.TriggerTime)) {
-		return &services.APIError{StatusCode: 400, Message: "觸發時間必須為 24 小時制 HH:MM（例如 09:30 或 23:00）"}
+		return &services.APIError{StatusCode: 400, Message: "Trigger time must be 24-hour HH:MM format (e.g. 09:30 or 23:00)"}
 	}
 	req.TriggerTime = strings.TrimSpace(req.TriggerTime)
 
@@ -388,12 +388,12 @@ func normalizeScheduleReq(req *scheduleReq) error {
 		tz = "Asia/Taipei"
 	}
 	if _, err := time.LoadLocation(tz); err != nil {
-		return &services.APIError{StatusCode: 400, Message: "無效的時區名稱（例如 Asia/Taipei、Asia/Shanghai、UTC）"}
+		return &services.APIError{StatusCode: 400, Message: "Invalid IANA timezone name (e.g. Asia/Taipei, Asia/Shanghai, UTC)"}
 	}
 	req.Timezone = tz
 
 	if !allowedScheduleActions[req.Action] {
-		return &services.APIError{StatusCode: 400, Message: "無效的排程動作"}
+		return &services.APIError{StatusCode: 400, Message: "Invalid schedule action"}
 	}
 	if req.SlotIndex < 1 || req.SlotIndex > db.TotalPresetSlots {
 		req.SlotIndex = 1
@@ -408,7 +408,7 @@ func normalizeScheduleReq(req *scheduleReq) error {
 		}
 		d, err := strconv.Atoi(part)
 		if err != nil || d < 0 || d > 6 {
-			return &services.APIError{StatusCode: 400, Message: "星期格式無效（僅允許 0~6，0 代表週日）"}
+			return &services.APIError{StatusCode: 400, Message: "Invalid days_of_week format (allowed: 0-6, where 0 is Sunday)"}
 		}
 		if !seen[d] {
 			seen[d] = true
@@ -416,7 +416,7 @@ func normalizeScheduleReq(req *scheduleReq) error {
 		}
 	}
 	if len(days) == 0 {
-		return &services.APIError{StatusCode: 400, Message: "請至少勾選一天"}
+		return &services.APIError{StatusCode: 400, Message: "Please select at least one day of the week"}
 	}
 	sort.Ints(days)
 	strs := make([]string, len(days))
@@ -468,7 +468,7 @@ func (a *App) handleMyCreateSchedule(w http.ResponseWriter, r *http.Request) {
 	var cnt int
 	_ = a.Store.DB.QueryRow(`SELECT COUNT(*) FROM schedules WHERE user_id = ?`, target.ID).Scan(&cnt)
 	if cnt >= MaxSchedulesPerUser {
-		middleware.WriteError(w, http.StatusBadRequest, fmt.Sprintf("排程規則已達上限（最多 %d 筆）", MaxSchedulesPerUser))
+		middleware.WriteError(w, http.StatusBadRequest, fmt.Sprintf("Schedule rule limit reached (max %d)", MaxSchedulesPerUser))
 		return
 	}
 
@@ -502,7 +502,7 @@ func (a *App) handleMyUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	sid, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || sid <= 0 {
-		middleware.WriteError(w, http.StatusBadRequest, "無效的排程 ID")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid schedule ID")
 		return
 	}
 	var req scheduleReq
@@ -527,7 +527,7 @@ func (a *App) handleMyUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	aff, _ := res.RowsAffected()
 	if aff == 0 {
-		middleware.WriteError(w, http.StatusNotFound, "找不到該排程規則")
+		middleware.WriteError(w, http.StatusNotFound, "Schedule rule not found")
 		return
 	}
 	middleware.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
@@ -541,7 +541,7 @@ func (a *App) handleMyDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	sid, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || sid <= 0 {
-		middleware.WriteError(w, http.StatusBadRequest, "無效的排程 ID")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid schedule ID")
 		return
 	}
 	_, err = a.Store.DB.Exec(`DELETE FROM schedules WHERE id = ? AND user_id = ?`, sid, target.ID)
@@ -632,7 +632,7 @@ type changeMyPasswordReq struct {
 
 func requireSelfSlug(w http.ResponseWriter, r *http.Request, viewer *db.User) bool {
 	if reqSlug := strings.TrimSpace(r.URL.Query().Get("slug")); reqSlug != "" && reqSlug != viewer.Slug {
-		middleware.WriteError(w, http.StatusForbidden, "此安全操作僅限本人帳號執行，禁止跨帳號操作")
+		middleware.WriteError(w, http.StatusForbidden, "This security action is restricted to your own account")
 		return false
 	}
 	return true
@@ -641,7 +641,7 @@ func requireSelfSlug(w http.ResponseWriter, r *http.Request, viewer *db.User) bo
 func (a *App) handleMyChangePassword(w http.ResponseWriter, r *http.Request) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
-		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		middleware.WriteError(w, http.StatusUnauthorized, "Authentication required")
 		return
 	}
 	if !requireSelfSlug(w, r, viewer) {
@@ -653,7 +653,7 @@ func (a *App) handleMyChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	curPass, err := cleanStrictText(req.CurrentPassword, 128, "current_password", false)
 	if err != nil || !crypto.VerifyPassword(curPass, viewer.PasswordHash) {
-		middleware.WriteError(w, http.StatusUnauthorized, "目前密碼不正確")
+		middleware.WriteError(w, http.StatusUnauthorized, "Current password is incorrect")
 		return
 	}
 	newPass, err := cleanStrictText(req.NewPassword, 128, "new_password", false)
@@ -662,11 +662,11 @@ func (a *App) handleMyChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len([]rune(newPass)) < 6 {
-		middleware.WriteError(w, http.StatusBadRequest, "新密碼長度須為 6 ~ 128 字元")
+		middleware.WriteError(w, http.StatusBadRequest, "New password must be 6-128 characters")
 		return
 	}
 	if newPass == curPass {
-		middleware.WriteError(w, http.StatusBadRequest, "新密碼不可與目前密碼相同")
+		middleware.WriteError(w, http.StatusBadRequest, "New password must differ from current password")
 		return
 	}
 
@@ -718,7 +718,7 @@ func (a *App) handleMyRefreshDiscordProfile(w http.ResponseWriter, r *http.Reque
 func (a *App) handleMy2FAStatus(w http.ResponseWriter, r *http.Request) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
-		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		middleware.WriteError(w, http.StatusUnauthorized, "Authentication required")
 		return
 	}
 	if !requireSelfSlug(w, r, viewer) {
@@ -732,14 +732,14 @@ func (a *App) handleMy2FAStatus(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleMy2FASetup(w http.ResponseWriter, r *http.Request) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
-		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		middleware.WriteError(w, http.StatusUnauthorized, "Authentication required")
 		return
 	}
 	if !requireSelfSlug(w, r, viewer) {
 		return
 	}
 	if viewer.TOTPEnabled {
-		middleware.WriteError(w, http.StatusBadRequest, "已啟用兩步驟驗證，若需更換請先停用")
+		middleware.WriteError(w, http.StatusBadRequest, "2FA is already enabled; disable it first to reconfigure")
 		return
 	}
 	sec, err := crypto.GenerateTOTPSecret()
@@ -766,7 +766,7 @@ func (a *App) handleMy2FASetup(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleMy2FAVerify(w http.ResponseWriter, r *http.Request) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
-		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		middleware.WriteError(w, http.StatusUnauthorized, "Authentication required")
 		return
 	}
 	if !requireSelfSlug(w, r, viewer) {
@@ -777,26 +777,26 @@ func (a *App) handleMy2FAVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if viewer.TOTPSecretEnc == "" {
-		middleware.WriteError(w, http.StatusBadRequest, "請先執行 2FA 初始化取得金鑰")
+		middleware.WriteError(w, http.StatusBadRequest, "Please initialize 2FA setup first")
 		return
 	}
 	sec, err := a.Crypto.Decrypt(viewer.TOTPSecretEnc)
 	if err != nil || !crypto.VerifyTOTP(sec, req.Code, time.Now()) {
-		middleware.WriteError(w, http.StatusBadRequest, "6 位數驗證碼不正確，請確認驗證器時間同步")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid 6-digit verification code; check authenticator clock sync")
 		return
 	}
 	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 1 WHERE id = ?`, viewer.ID); err != nil {
 		a.handleServiceErr(w, err)
 		return
 	}
-	a.Store.LogAudit(viewer.ID, viewer.Username, "user.2fa_enable", viewer.Username, "用戶啟用個人 TOTP 兩步驟驗證", a.clientIP(r))
+	a.Store.LogAudit(viewer.ID, viewer.Username, "user.2fa_enable", viewer.Username, "Enabled personal TOTP 2FA", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "enabled", "totp_enabled": true})
 }
 
 func (a *App) handleMy2FADisable(w http.ResponseWriter, r *http.Request) {
 	viewer := middleware.GetUser(r.Context())
 	if viewer == nil {
-		middleware.WriteError(w, http.StatusUnauthorized, "請先登入")
+		middleware.WriteError(w, http.StatusUnauthorized, "Authentication required")
 		return
 	}
 	if !requireSelfSlug(w, r, viewer) {
@@ -807,24 +807,24 @@ func (a *App) handleMy2FADisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !viewer.TOTPEnabled {
-		middleware.WriteError(w, http.StatusBadRequest, "目前尚未啟用 2FA")
+		middleware.WriteError(w, http.StatusBadRequest, "2FA is not currently enabled")
 		return
 	}
 	curPass, perr := cleanStrictText(req.Password, 128, "password", false)
 	if perr != nil || !crypto.VerifyPassword(curPass, viewer.PasswordHash) {
-		middleware.WriteError(w, http.StatusUnauthorized, "目前密碼錯誤")
+		middleware.WriteError(w, http.StatusUnauthorized, "Current password is incorrect")
 		return
 	}
 	sec, err := a.Crypto.Decrypt(viewer.TOTPSecretEnc)
 	if err != nil || !crypto.VerifyTOTP(sec, req.Code, time.Now()) {
-		middleware.WriteError(w, http.StatusBadRequest, "2FA 驗證碼錯誤")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid 2FA verification code")
 		return
 	}
 	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 0, totp_secret_enc = '' WHERE id = ?`, viewer.ID); err != nil {
 		a.handleServiceErr(w, err)
 		return
 	}
-	a.Store.LogAudit(viewer.ID, viewer.Username, "user.2fa_disable", viewer.Username, "用戶停用個人 TOTP 兩步驟驗證", a.clientIP(r))
+	a.Store.LogAudit(viewer.ID, viewer.Username, "user.2fa_disable", viewer.Username, "Disabled personal TOTP 2FA", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "disabled", "totp_enabled": false})
 }
 

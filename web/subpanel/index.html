@@ -15,7 +15,7 @@
       <div class="brand">
         <span class="logo-mark"><span class="logo-d">D</span><span class="logo-a">A</span><span class="logo-ui">-UI</span></span>
         <span id="slugBadge" class="brand-sub"></span>
-        <span id="verBadge" class="badge brand-ver">v0.7.1 (2026-12-07)</span>
+        <span id="verBadge" class="badge brand-ver">v0.7.2 (2026-12-07)</span>
         <span id="activeBadge" class="badge live hidden">0/2 LIVE</span>
       </div>
       <div class="topbar-right">
@@ -101,7 +101,7 @@
                   <span class="muted" id="slotSummaryText"></span>
                 </div>
                 <p class="muted" id="dcBindStatus" style="margin:0 0 6px">Loading...</p>
-                <p class="muted" style="margin:0 0 8px"><span data-i18n="sub_account_lbl">帳號：</span><code id="ownerText"></code>｜<span data-i18n="sub_publink_lbl">公開頁：</span><code id="pubLinkText"></code></p>
+                <p class="muted" style="margin:0 0 8px"><span data-i18n="sub_account_lbl">帳號：</span><code id="ownerText"></code> | <span data-i18n="sub_publink_lbl">公開頁：</span><code id="pubLinkText"></code></p>
                 <div id="dcGlobalMsg" class="msg"></div>
                 <div class="row-actions">
                   <button type="button" class="dc sm" id="btnBindDc" onclick="SubApp.bindDiscord()" data-i18n="btn_bind_dc">連結 Discord 帳號</button>
@@ -402,7 +402,7 @@
             <div class="card-title"><span data-i18n="sub_wh_title">個人 Webhook / API Key（支援 iOS 捷徑、OBS、Home Assistant）</span></div>
             <div id="whMsg" class="msg"></div>
             <p class="muted"><span data-i18n="sub_wh_endpoint_lbl">端點網址：</span><code id="whEndpoint"></code></p>
-            <p class="muted"><span data-i18n="sub_wh_key_lbl">目前金鑰狀態：</span><code id="whPrefix" data-i18n="sub_wh_not_gen">尚未產生</code>｜<span data-i18n="sub_wh_status_lbl">啟用狀態：</span><strong id="whStatusText">-</strong></p>
+            <p class="muted"><span data-i18n="sub_wh_key_lbl">目前金鑰狀態：</span><code id="whPrefix" data-i18n="sub_wh_not_gen">尚未產生</code> | <span data-i18n="sub_wh_status_lbl">啟用狀態：</span><strong id="whStatusText">-</strong></p>
             <div id="whNewKeyBox" class="warn-box hidden">
               <strong data-i18n="sub_wh_new_key_warn">新 API Key（僅顯示這一次，請立即複製保存）：</strong><br>
               <code id="whNewKeyVal"></code>
@@ -507,7 +507,7 @@
     </div>
 
     <footer class="app-footer">
-      <span id="footerVer">DA-UI 0.7.1 (2026-12-07)</span>
+      <span id="footerVer">DA-UI 0.7.2 (2026-12-07)</span>
       <span>·</span>
       <span>AGPL-3.0</span>
       <span>·</span>

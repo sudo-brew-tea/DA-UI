@@ -86,7 +86,7 @@ func (w *Worker) tickKeepalive(ctx context.Context) {
 		      OR (i.next_push_epoch = 0 AND (? - i.last_push_epoch) >= ?)
 		  )`, now, now, dcfg.KeepaliveIntervalSec)
 	if err != nil {
-		log.Printf("[worker] 查詢待保活實例失敗: %v", err)
+		log.Printf("[worker] Failed to query due keepalive instances: %v", err)
 		return
 	}
 
@@ -151,7 +151,7 @@ func (w *Worker) tickSchedules(ctx context.Context) {
 		JOIN discord_bindings b ON b.user_id = s.user_id
 		WHERE s.enabled = 1 AND u.is_active = 1`)
 	if err != nil {
-		log.Printf("[worker] 讀取排程規則失敗: %v", err)
+		log.Printf("[worker] Failed to load schedules: %v", err)
 		return
 	}
 

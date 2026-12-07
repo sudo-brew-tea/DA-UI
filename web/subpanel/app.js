@@ -5,6 +5,9 @@ const DEFAULT_AVATAR_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURICompon
 const DEFAULT_ART_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#3b82f6"/></linearGradient></defs><rect width="128" height="128" fill="url(#g)"/><text x="64" y="74" text-anchor="middle" fill="#fff" font-family="monospace" font-size="34" font-weight="900">DA</text></svg>'
 );
+const PS_ICON_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px;margin-left:4px"><path d="M9.5 4.2v14.1l2.8.9V7.5c0-.6.3-.9.7-.8.5.1.7.6.7 1.3v4.4c2.4 1.1 4.3.1 4.3-2.9 0-2.6-1.1-4.1-3.9-5l-4.6-1.3zm-1 10.6-4.7 1.7c-1.5.5-2.3 1.4-1.8 2.2.5.8 2 .9 3.7.3l2.8-1v-3.2zm6.1.3-1.3.5v2.9l5.3-1.9c1.5-.5 2.2-1.4 1.7-2.2-.5-.8-2-.9-3.7-.3l-2 1z"/></svg>';
+const XBOX_ICON_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px;margin-left:4px"><circle cx="12" cy="12" r="9"/><path d="M6.8 6.8c3.2 2.1 6.7 5.6 10.4 10.4M17.2 6.8C14 8.9 10.5 12.4 6.8 17.2"/></svg>';
+const GAMEPAD_ICON_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg>';
 
 const SubApp = {
   slug: '',
@@ -86,7 +89,7 @@ const SubApp = {
     shell.classList.toggle('mode-mobile', this.mode === 'mobile');
     const btn = document.getElementById('modeBtn');
     if (btn) {
-      btn.textContent = this.mode === 'desktop' ? DAUI.t('to_mobile', '📱 手機版') : DAUI.t('to_desktop', '🖥️ 電腦版');
+      btn.textContent = this.mode === 'desktop' ? DAUI.t('to_mobile', '📱 Mobile') : DAUI.t('to_desktop', '🖥️ Desktop');
     }
     this.updateSectionVisibility();
   },
@@ -299,7 +302,11 @@ const SubApp = {
     const isLive = !!inst.keepalive_active;
     const canPush = !!(this.overview.rule_a_ready && this.overview.discord);
 
-    document.getElementById('curSlotHeading').textContent = `${DAUI.t('sub_slot_prefix')}${inst.slot_index}：${inst.profile_name}`;
+    const slotPrefix = `${DAUI.t('sub_slot_prefix')}${inst.slot_index}`;
+    const slotHeading = (inst.profile_name && inst.profile_name !== slotPrefix)
+      ? `${slotPrefix}: ${inst.profile_name}`
+      : slotPrefix;
+    document.getElementById('curSlotHeading').textContent = slotHeading;
     document.getElementById('curSlotLiveBadge').classList.toggle('hidden', !isLive);
     document.getElementById('curSlotManualBadge').classList.toggle('hidden', !inst.manual_mode);
 
@@ -561,11 +568,28 @@ const SubApp = {
     });
   },
 
+  buildActHeaderHTML(typeVal, plat, verb) {
+    const p = (plat || 'desktop').toLowerCase();
+    const isPS = (p === 'ps5' || p === 'ps4');
+    const isXbox = (p === 'xbox');
+    if (typeVal === '0' && isPS) {
+      return `<span>${DAUI.esc(DAUI.t('pv_playing_on_ps'))}${PS_ICON_SVG}</span><span style="opacity:.65;letter-spacing:2px">•••</span>`;
+    }
+    if (typeVal === '0' && isXbox) {
+      return `<span>${DAUI.esc(DAUI.t('pv_playing_on_xbox'))}${XBOX_ICON_SVG}</span><span style="opacity:.65;letter-spacing:2px">•••</span>`;
+    }
+    return `<span>${DAUI.esc(verb)}</span><span style="opacity:.85">${DAUI.esc(p.toUpperCase())}</span>`;
+  },
+
+  buildTimerIconHTML(typeVal) {
+    return typeVal === '0' ? GAMEPAD_ICON_SVG : '⏱';
+  },
+
   updateCardTextInPlace(mountEl) {
     const title = document.getElementById('fTitle').value || '(Untitled)';
     const typeVal = document.getElementById('fType').value;
     const verb = DAUI.t('type_' + typeVal);
-    const plat = (document.getElementById('fPlatform').value || 'desktop').toUpperCase();
+    const plat = document.getElementById('fPlatform').value || 'desktop';
     const sdt = parseInt(document.getElementById('fDisplayType').value, 10) || 0;
     const details = document.getElementById('fDetails').value || '';
     const state = document.getElementById('fState').value || '';
@@ -580,9 +604,10 @@ const SubApp = {
     if (sdt === 1 && stateLine) miniLine = stateLine;
     else if (sdt === 2 && details) miniLine = details;
 
+    const hdrEl = mountEl.querySelector('.dc-act-header');
+    if (hdrEl) hdrEl.innerHTML = this.buildActHeaderHTML(typeVal, plat, verb);
+
     const setTxt = (sel, val) => { const el = mountEl.querySelector(sel); if (el) el.textContent = val; };
-    setTxt('.dc-act-verb', verb);
-    setTxt('.dc-act-plat', plat);
     setTxt('.dc-act-name', title);
 
     const detEl = mountEl.querySelector('.dc-act-details');
@@ -592,6 +617,8 @@ const SubApp = {
 
     const timerWrap = mountEl.querySelector('.dc-act-timer');
     if (timerWrap) {
+      const ti = timerWrap.querySelector('.dc-timer-icon');
+      if (ti) ti.innerHTML = this.buildTimerIconHTML(typeVal);
       const tv = timerWrap.querySelector('.dc-timer-val');
       if (tv) tv.textContent = timerText;
       timerWrap.classList.toggle('hidden', !timerText);
@@ -739,8 +766,7 @@ const SubApp = {
         <div class="dc-divider"></div>
         <div class="dc-activity">
           <div class="dc-act-header">
-            <span class="dc-act-verb">${DAUI.esc(verb)}</span>
-            <span class="dc-act-plat" style="opacity:.85">${DAUI.esc(plat.toUpperCase())}</span>
+            ${this.buildActHeaderHTML(typeVal, plat, verb)}
           </div>
           <div class="dc-act-body">
             <div class="dc-art-wrap">
@@ -751,7 +777,7 @@ const SubApp = {
               <div class="dc-act-name">${DAUI.esc(title)}</div>
               <div class="dc-act-line dc-act-details${details ? '' : ' hidden'}">${DAUI.esc(details)}</div>
               <div class="dc-act-line dc-act-state${stateLine ? '' : ' hidden'}">${DAUI.esc(stateLine)}</div>
-              <div class="dc-act-timer${timerText ? '' : ' hidden'}"><span>⏱</span><span class="dc-timer-val">${DAUI.esc(timerText)}</span></div>
+              <div class="dc-act-timer${timerText ? '' : ' hidden'}"><span class="dc-timer-icon">${this.buildTimerIconHTML(typeVal)}</span><span class="dc-timer-val">${DAUI.esc(timerText)}</span></div>
             </div>
           </div>
           <div class="dc-act-buttons${btnsHTML ? '' : ' hidden'}">${btnsHTML}</div>

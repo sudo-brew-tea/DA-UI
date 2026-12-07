@@ -186,12 +186,12 @@ func (a *App) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	username, err := cleanStrictText(req.Username, 32, "username", false)
 	if err != nil || !userNameRe.MatchString(username) {
-		middleware.WriteError(w, http.StatusBadRequest, "帳號僅允許英數與 _ . -，長度 3~32 字元")
+		middleware.WriteError(w, http.StatusBadRequest, "Username must be 3-32 characters using letters, numbers, _, ., or -")
 		return
 	}
 	password, err := cleanStrictText(req.Password, 128, "password", false)
 	if err != nil || len([]rune(password)) < 6 {
-		middleware.WriteError(w, http.StatusBadRequest, "密碼長度至少 6 字元")
+		middleware.WriteError(w, http.StatusBadRequest, "Password must be at least 6 characters")
 		return
 	}
 
@@ -204,7 +204,7 @@ func (a *App) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		slug = "u-" + h
 	} else if !slugRe.MatchString(slug) {
-		middleware.WriteError(w, http.StatusBadRequest, "小後臺代碼僅允許小寫英數與 - _，長度 3~30 字元")
+		middleware.WriteError(w, http.StatusBadRequest, "Subpanel slug must be 3-30 lowercase alphanumeric characters with - or _")
 		return
 	}
 
@@ -220,7 +220,7 @@ func (a *App) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 		username, pwHash, slug, boolToInt(req.AllowShowJSON), boolToInt(req.AllowManualJSON), db.UTCNow(),
 	)
 	if err != nil {
-		middleware.WriteError(w, http.StatusConflict, "帳號名稱或小後臺代碼已存在")
+		middleware.WriteError(w, http.StatusConflict, "Username or subpanel slug already exists")
 		return
 	}
 	uid, _ := res.LastInsertId()
@@ -250,7 +250,7 @@ type patchUserReq struct {
 func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 	uid, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || uid <= 0 {
-		middleware.WriteError(w, http.StatusBadRequest, "無效的用戶 ID")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 	var req patchUserReq
@@ -259,7 +259,7 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	target, err := a.Store.GetUserByID(uid)
 	if err != nil {
-		middleware.WriteError(w, http.StatusNotFound, "找不到該用戶")
+		middleware.WriteError(w, http.StatusNotFound, "User not found")
 		return
 	}
 
@@ -269,7 +269,7 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 
 	if req.IsActive != nil {
 		if target.Role == "admin" && !*req.IsActive {
-			middleware.WriteError(w, http.StatusBadRequest, "不可停用管理員帳號")
+			middleware.WriteError(w, http.StatusBadRequest, "Cannot disable administrator account")
 			return
 		}
 		_, err = a.Store.DB.Exec(`UPDATE users SET is_active = ? WHERE id = ?`, boolToInt(*req.IsActive), uid)
@@ -306,7 +306,7 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 	if req.Password != nil && strings.TrimSpace(*req.Password) != "" {
 		pw, perr := cleanStrictText(*req.Password, 128, "password", false)
 		if perr != nil || len([]rune(pw)) < 6 {
-			middleware.WriteError(w, http.StatusBadRequest, "新密碼長度至少 6 字元")
+			middleware.WriteError(w, http.StatusBadRequest, "New password must be at least 6 characters")
 			return
 		}
 		pwHash, herr := crypto.HashPassword(pw)
@@ -356,16 +356,16 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	uid, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || uid <= 0 {
-		middleware.WriteError(w, http.StatusBadRequest, "無效的用戶 ID")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 	target, err := a.Store.GetUserByID(uid)
 	if err != nil {
-		middleware.WriteError(w, http.StatusNotFound, "找不到該用戶")
+		middleware.WriteError(w, http.StatusNotFound, "User not found")
 		return
 	}
 	if target.Role == "admin" {
-		middleware.WriteError(w, http.StatusBadRequest, "不可刪除管理員帳號")
+		middleware.WriteError(w, http.StatusBadRequest, "Cannot delete administrator account")
 		return
 	}
 
@@ -397,12 +397,12 @@ func (a *App) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleAdminForceStop(w http.ResponseWriter, r *http.Request) {
 	uid, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || uid <= 0 {
-		middleware.WriteError(w, http.StatusBadRequest, "無效的用戶 ID")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 	_ = a.Discord.StopAllInstances(r.Context(), uid, true)
 	admin := middleware.GetUser(r.Context())
-	a.Store.LogAudit(admin.ID, admin.Username, "presence.force_stop", strconv.FormatInt(uid, 10), "管理員強制停止全部推播", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "presence.force_stop", strconv.FormatInt(uid, 10), "Admin force-stopped all active presence sessions", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]string{"status": "stopped"})
 }
 
@@ -510,7 +510,7 @@ func (a *App) handleAdminSaveRootConfig(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	admin := middleware.GetUser(r.Context())
-	a.Store.LogAudit(admin.ID, admin.Username, "root_config.save", "root_config.json", "手動更新根設定檔", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "root_config.save", "root_config.json", "Manually updated root configuration", a.clientIP(r))
 
 	_, hasBak, _ := a.Cfg.ReadRaw()
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{
@@ -527,7 +527,7 @@ func (a *App) handleAdminRollbackRootConfig(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	admin := middleware.GetUser(r.Context())
-	a.Store.LogAudit(admin.ID, admin.Username, "root_config.rollback", "root_config.json", "還原 .bak 備份", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "root_config.rollback", "root_config.json", "Rolled back from .bak backup", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":  "rolled_back",
 		"content": content,
@@ -537,12 +537,12 @@ func (a *App) handleAdminRollbackRootConfig(w http.ResponseWriter, r *http.Reque
 func (a *App) handleAdminUploadImage(w http.ResponseWriter, r *http.Request) {
 	maxMB := a.Cfg.Get().Limits.MaxImageMB
 	if err := r.ParseMultipartForm(int64(maxMB+1) << 20); err != nil {
-		middleware.WriteError(w, http.StatusBadRequest, "無法解析上傳表單或檔案過大")
+		middleware.WriteError(w, http.StatusBadRequest, "Failed to parse upload form or file too large")
 		return
 	}
 	file, _, err := r.FormFile("file")
 	if err != nil {
-		middleware.WriteError(w, http.StatusBadRequest, "請選擇要上傳的圖片檔案")
+		middleware.WriteError(w, http.StatusBadRequest, "Please select an image file to upload")
 		return
 	}
 	defer file.Close()
@@ -553,7 +553,7 @@ func (a *App) handleAdminUploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admin := middleware.GetUser(r.Context())
-	a.Store.LogAudit(admin.ID, admin.Username, "assets.default_png", filename, "更新全域預設大圖", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "assets.default_png", filename, "Updated global default cover image", a.clientIP(r))
 
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":   "uploaded",
@@ -581,11 +581,11 @@ func (a *App) handleAdminSavePortal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.Content) > middleware.PortalHTMLLimit {
-		middleware.WriteError(w, http.StatusRequestEntityTooLarge, "門戶網頁超過 256 KB 上限")
+		middleware.WriteError(w, http.StatusRequestEntityTooLarge, "Portal HTML exceeds 256 KB limit")
 		return
 	}
 	if strings.ContainsRune(req.Content, '\x00') {
-		middleware.WriteError(w, http.StatusBadRequest, "HTML 不可包含空字元")
+		middleware.WriteError(w, http.StatusBadRequest, "HTML must not contain NUL characters")
 		return
 	}
 	tmp := a.Cfg.Env.PortalFile + ".tmp"
@@ -611,7 +611,7 @@ func (a *App) handleAdminResetPortal(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, _ := os.ReadFile(a.Cfg.Env.PortalFile)
 	admin := middleware.GetUser(r.Context())
-	a.Store.LogAudit(admin.ID, admin.Username, "portal.reset", "portal/index.html", "還原預設英文免責聲明", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "portal.reset", "portal/index.html", "Restored default disclaimer portal HTML", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":  "reset",
 		"content": string(raw),
@@ -630,7 +630,7 @@ func (a *App) handleAdmin2FAStatus(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleAdmin2FASetup(w http.ResponseWriter, r *http.Request) {
 	admin := middleware.GetUser(r.Context())
 	if admin.TOTPEnabled {
-		middleware.WriteError(w, http.StatusBadRequest, "已啟用兩步驟驗證，若需更換請先停用")
+		middleware.WriteError(w, http.StatusBadRequest, "2FA is already enabled; disable it first to reconfigure")
 		return
 	}
 	sec, err := crypto.GenerateTOTPSecret()
@@ -665,19 +665,19 @@ func (a *App) handleAdmin2FAVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	admin := middleware.GetUser(r.Context())
 	if admin.TOTPSecretEnc == "" {
-		middleware.WriteError(w, http.StatusBadRequest, "請先執行 2FA 初始化取得金鑰")
+		middleware.WriteError(w, http.StatusBadRequest, "Please initialize 2FA setup first")
 		return
 	}
 	sec, err := a.Crypto.Decrypt(admin.TOTPSecretEnc)
 	if err != nil || !crypto.VerifyTOTP(sec, req.Code, time.Now()) {
-		middleware.WriteError(w, http.StatusBadRequest, "6 位數驗證碼不正確，請確認驗證器時間同步")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid 6-digit verification code; check authenticator clock sync")
 		return
 	}
 	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 1 WHERE id = ?`, admin.ID); err != nil {
 		a.handleServiceErr(w, err)
 		return
 	}
-	a.Store.LogAudit(admin.ID, admin.Username, "admin.2fa_enable", admin.Username, "啟用 TOTP 兩步驟驗證", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "admin.2fa_enable", admin.Username, "Enabled admin TOTP 2FA", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "enabled", "totp_enabled": true})
 }
 
@@ -693,24 +693,24 @@ func (a *App) handleAdmin2FADisable(w http.ResponseWriter, r *http.Request) {
 	}
 	admin := middleware.GetUser(r.Context())
 	if !admin.TOTPEnabled {
-		middleware.WriteError(w, http.StatusBadRequest, "目前尚未啟用 2FA")
+		middleware.WriteError(w, http.StatusBadRequest, "2FA is not currently enabled")
 		return
 	}
 	curPass, perr := cleanStrictText(req.Password, 128, "password", false)
 	if perr != nil || !crypto.VerifyPassword(curPass, admin.PasswordHash) {
-		middleware.WriteError(w, http.StatusUnauthorized, "管理員密碼錯誤")
+		middleware.WriteError(w, http.StatusUnauthorized, "Incorrect administrator password")
 		return
 	}
 	sec, err := a.Crypto.Decrypt(admin.TOTPSecretEnc)
 	if err != nil || !crypto.VerifyTOTP(sec, req.Code, time.Now()) {
-		middleware.WriteError(w, http.StatusBadRequest, "2FA 驗證碼錯誤")
+		middleware.WriteError(w, http.StatusBadRequest, "Invalid 2FA verification code")
 		return
 	}
 	if _, err := a.Store.DB.Exec(`UPDATE users SET totp_enabled = 0, totp_secret_enc = '' WHERE id = ?`, admin.ID); err != nil {
 		a.handleServiceErr(w, err)
 		return
 	}
-	a.Store.LogAudit(admin.ID, admin.Username, "admin.2fa_disable", admin.Username, "停用 TOTP 兩步驟驗證", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "admin.2fa_disable", admin.Username, "Disabled admin TOTP 2FA", a.clientIP(r))
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{"status": "disabled", "totp_enabled": false})
 }
 
@@ -732,7 +732,7 @@ func (a *App) handleAdminBackupExport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	admin := middleware.GetUser(r.Context())
-	a.Store.LogAudit(admin.ID, admin.Username, "backup.export", "system", "匯出整站備份 (不含 master.key)", a.clientIP(r))
+	a.Store.LogAudit(admin.ID, admin.Username, "backup.export", "system", "Exported site backup archive (excluding master.key)", a.clientIP(r))
 
 	ts := time.Now().UTC().Format("20060102-150405")
 	w.Header().Set("Content-Type", "application/zip")

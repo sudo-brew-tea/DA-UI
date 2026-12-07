@@ -41,7 +41,7 @@ const AdminApp = {
     shell.classList.toggle('mode-mobile', this.mode === 'mobile');
     const btn = document.getElementById('modeBtn');
     if (btn) {
-      btn.textContent = this.mode === 'desktop' ? DAUI.t('to_mobile', '📱 手機版') : DAUI.t('to_desktop', '🖥️ 電腦版');
+      btn.textContent = this.mode === 'desktop' ? DAUI.t('to_mobile', '📱 Mobile') : DAUI.t('to_desktop', '🖥️ Desktop');
     }
   },
 
@@ -302,7 +302,7 @@ const AdminApp = {
       div.className = 'flex justify-between items-center wrap-flex gap-2 mb-2';
       const sp = document.createElement('span');
       sp.className = 'muted';
-      sp.textContent = lbl + '：';
+      sp.textContent = lbl + ': ';
       const cd = document.createElement('code');
       cd.textContent = val;
       sp.appendChild(cd);
@@ -627,7 +627,7 @@ const AdminApp = {
       row.className = 'flex items-center justify-between wrap-flex gap-2 mb-2';
       const sp = document.createElement('span');
       sp.className = 'muted';
-      sp.textContent = lbl + '：';
+      sp.textContent = lbl + ': ';
       const cd = document.createElement('code');
       cd.textContent = val;
       sp.appendChild(cd);

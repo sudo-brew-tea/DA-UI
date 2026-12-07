@@ -242,16 +242,16 @@ func (s *DiscordService) RefreshDiscordProfile(ctx context.Context, userID int64
 	}
 	me, status, reqErr := s.fetchDiscordMe(ctx, accessTok)
 	if reqErr != nil || status != http.StatusOK {
-		errMsg := fmt.Sprintf("同步 Discord 名片外觀失敗 (HTTP %d)", status)
+		errMsg := fmt.Sprintf("Failed to sync Discord profile (HTTP %d)", status)
 		if reqErr != nil {
-			errMsg = fmt.Sprintf("同步 Discord 名片外觀失敗：%v", reqErr)
+			errMsg = fmt.Sprintf("Failed to sync Discord profile: %v", reqErr)
 		}
 		_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
 		return nil, &APIError{StatusCode: 502, Message: errMsg}
 	}
 	prof := extractDiscordProfile(me)
 	if strField(me, "id") == "" || prof.Username == "" {
-		errMsg := "Discord 回傳異常的使用者資料，已略過覆寫"
+		errMsg := "Discord returned incomplete user profile data; skipped overwrite"
 		_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
 		return nil, &APIError{StatusCode: 502, Message: errMsg}
 	}
@@ -276,7 +276,7 @@ func (s *DiscordService) RefreshDiscordProfile(ctx context.Context, userID int64
 func (s *DiscordService) BuildAuthorizeURL(userID int64, slug, returnTo string) (string, error) {
 	dcfg := s.Cfg.Get().DiscordReserved
 	if !dcfg.RuleAWebLinking || dcfg.ClientID == "" || dcfg.ClientSecret == "" {
-		return "", &APIError{StatusCode: 400, Message: "管理員尚未完成 Discord 規則 A 設定"}
+		return "", &APIError{StatusCode: 400, Message: "Administrator has not configured Discord Rule A yet"}
 	}
 	state, err := crypto.RandomURLSafe(24)
 	if err != nil {
@@ -312,13 +312,13 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 		_, _ = s.Store.DB.Exec(`DELETE FROM oauth_states WHERE state = ?`, state)
 	}
 	if qerr != nil || st.ExpiresAt < time.Now().Unix() {
-		return "/app", &APIError{StatusCode: 400, Message: "授權狀態已過期或無效，請重新發起連結"}
+		return "/app", &APIError{StatusCode: 400, Message: "OAuth state expired or invalid; please start linking again"}
 	}
 	returnTo = st.ReturnTo
 
 	dcfg := s.Cfg.Get().DiscordReserved
 	if dcfg.ClientID == "" || dcfg.ClientSecret == "" {
-		return returnTo, &APIError{StatusCode: 400, Message: "後端缺少 Discord Client 設定"}
+		return returnTo, &APIError{StatusCode: 400, Message: "Missing Discord Client configuration on backend"}
 	}
 
 	form := url.Values{}
@@ -332,7 +332,7 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 	if err != nil || status != http.StatusOK {
 		return returnTo, &APIError{
 			StatusCode: 502,
-			Message:    fmt.Sprintf("交換 Discord Token 失敗 (HTTP %d)，請核對 Client Secret 與 Redirect URI", status),
+			Message:    fmt.Sprintf("Failed to exchange Discord token (HTTP %d); verify Client Secret and Redirect URI", status),
 		}
 	}
 	accessToken, _ := tokData["access_token"].(string)
@@ -342,20 +342,20 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 		expiresIn = int64(expF)
 	}
 	if accessToken == "" {
-		return returnTo, &APIError{StatusCode: 502, Message: "Discord 回傳空的 access_token"}
+		return returnTo, &APIError{StatusCode: 502, Message: "Discord returned an empty access_token"}
 	}
 
 	me, status, err := s.fetchDiscordMe(ctx, accessToken)
 	if err != nil || status != http.StatusOK {
 		return returnTo, &APIError{
 			StatusCode: 502,
-			Message:    fmt.Sprintf("讀取 Discord 帳號資訊失敗 (HTTP %d)", status),
+			Message:    fmt.Sprintf("Failed to fetch Discord user profile (HTTP %d)", status),
 		}
 	}
 
 	discordUID := strField(me, "id")
 	if discordUID == "" {
-		return returnTo, &APIError{StatusCode: 502, Message: "Discord 未回傳有效的使用者 ID"}
+		return returnTo, &APIError{StatusCode: 502, Message: "Discord did not return a valid user ID"}
 	}
 
 	accEnc, err := s.Crypto.Encrypt(accessToken)
@@ -376,7 +376,7 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 	if ownerErr == nil && existingOwnerID != st.UserID {
 		return returnTo, &APIError{
 			StatusCode: 409,
-			Message:    "此 Discord 帳號已綁定至其他 DA-UI 小後臺帳號，請先在原帳號解除綁定後再重新綁定",
+			Message:    "This Discord account is already linked to another DA-UI user panel; unbind it there first",
 		}
 	}
 	if ownerErr != nil && !errors.Is(ownerErr, sql.ErrNoRows) {
@@ -422,7 +422,7 @@ func (s *DiscordService) HandleOAuthCallback(ctx context.Context, code, state st
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return returnTo, &APIError{
 				StatusCode: 409,
-				Message:    "此 Discord 帳號已綁定至其他 DA-UI 小後臺帳號，請先在原帳號解除綁定後再重新綁定",
+				Message:    "This Discord account is already linked to another DA-UI user panel; unbind it there first",
 			}
 		}
 		return returnTo, err
@@ -443,14 +443,14 @@ func (s *DiscordService) AuthenticateActivity(ctx context.Context, code string) 
 	cfg := s.Cfg.Get()
 	dcfg := cfg.DiscordReserved
 	if !dcfg.RuleBEmbeddedActivity {
-		return nil, &APIError{StatusCode: 403, Message: "管理員尚未開啟方案 B（內嵌活動遙控）"}
+		return nil, &APIError{StatusCode: 403, Message: "Administrator has not enabled Rule B (Embedded Activity Remote)"}
 	}
 	if dcfg.ClientID == "" || dcfg.ClientSecret == "" {
-		return nil, &APIError{StatusCode: 400, Message: "管理員尚未設定 Discord Client ID / Secret"}
+		return nil, &APIError{StatusCode: 400, Message: "Administrator has not configured Discord Client ID / Secret"}
 	}
 	code = strings.TrimSpace(code)
 	if code == "" || len(code) > 256 {
-		return nil, &APIError{StatusCode: 400, Message: "缺少有效的授權碼"}
+		return nil, &APIError{StatusCode: 400, Message: "Missing valid authorization code"}
 	}
 
 	form := url.Values{}
@@ -463,21 +463,21 @@ func (s *DiscordService) AuthenticateActivity(ctx context.Context, code string) 
 	if err != nil || status != http.StatusOK {
 		return nil, &APIError{
 			StatusCode: 502,
-			Message:    fmt.Sprintf("內嵌活動授權交換失敗 (HTTP %d)", status),
+			Message:    fmt.Sprintf("Embedded Activity token exchange failed (HTTP %d)", status),
 		}
 	}
 	accessToken, _ := tokData["access_token"].(string)
 	if accessToken == "" {
-		return nil, &APIError{StatusCode: 502, Message: "Discord 未回傳有效 access_token"}
+		return nil, &APIError{StatusCode: 502, Message: "Discord did not return a valid access_token"}
 	}
 
 	me, status, err := s.fetchDiscordMe(ctx, accessToken)
 	if err != nil || status != http.StatusOK {
-		return nil, &APIError{StatusCode: 502, Message: fmt.Sprintf("無法識別 Discord 用戶身分 (HTTP %d)", status)}
+		return nil, &APIError{StatusCode: 502, Message: fmt.Sprintf("Failed to identify Discord user (HTTP %d)", status)}
 	}
 	discordUID := strField(me, "id")
 	if discordUID == "" {
-		return nil, &APIError{StatusCode: 502, Message: "無法讀取 Discord User ID"}
+		return nil, &APIError{StatusCode: 502, Message: "Failed to read Discord User ID"}
 	}
 
 	u, err := s.Store.GetUserByDiscordID(discordUID)
@@ -508,19 +508,19 @@ func (s *DiscordService) AuthenticateActivity(ctx context.Context, code string) 
 func (s *DiscordService) ensureFreshTokenUnlocked(ctx context.Context, userID int64) (string, *db.DiscordBinding, error) {
 	dcfg := s.Cfg.Get().DiscordReserved
 	if dcfg.ClientID == "" || dcfg.ClientSecret == "" {
-		return "", nil, &APIError{StatusCode: 400, Message: "管理員尚未設定 Discord Client ID / Secret"}
+		return "", nil, &APIError{StatusCode: 400, Message: "Administrator has not configured Discord Client ID / Secret"}
 	}
 	b, err := s.GetBinding(userID)
 	if err != nil {
 		return "", nil, err
 	}
 	if b == nil {
-		return "", nil, &APIError{StatusCode: 400, Message: "尚未綁定 Discord 帳號"}
+		return "", nil, &APIError{StatusCode: 400, Message: "No Discord account linked"}
 	}
 
 	accessTok, err := s.Crypto.Decrypt(b.AccessTokenEnc)
 	if err != nil || accessTok == "" {
-		return "", nil, &APIError{StatusCode: 400, Message: "已儲存的 Discord 憑證無法解密，請重新綁定"}
+		return "", nil, &APIError{StatusCode: 400, Message: "Stored Discord credentials cannot be decrypted; please relink"}
 	}
 	now := time.Now().Unix()
 	if b.TokenExpiresAt > now+300 {
@@ -529,7 +529,7 @@ func (s *DiscordService) ensureFreshTokenUnlocked(ctx context.Context, userID in
 
 	refreshTok, _ := s.Crypto.Decrypt(b.RefreshTokenEnc)
 	if refreshTok == "" {
-		return "", nil, &APIError{StatusCode: 401, Message: "Discord 授權已過期且無 Refresh Token，請重新綁定"}
+		return "", nil, &APIError{StatusCode: 401, Message: "Discord authorization expired with no refresh token; please relink"}
 	}
 
 	form := url.Values{}
@@ -540,7 +540,7 @@ func (s *DiscordService) ensureFreshTokenUnlocked(ctx context.Context, userID in
 
 	tdata, status, reqErr := s.postFormJSON(ctx, DiscordTokenURL, form)
 	if reqErr != nil || status != http.StatusOK {
-		errMsg := fmt.Sprintf("Token 自動續期失敗 (HTTP %d)", status)
+		errMsg := fmt.Sprintf("Token auto-refresh failed (HTTP %d)", status)
 		_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
 		if status == http.StatusBadRequest || status == http.StatusUnauthorized {
 			_, _ = s.Store.DB.Exec(`UPDATE user_instances SET keepalive_active = 0, next_push_epoch = 0, last_error = ? WHERE user_id = ?`, errMsg, userID)
@@ -581,7 +581,7 @@ func (s *DiscordService) ensureFreshTokenUnlocked(ctx context.Context, userID in
 		WHERE user_id = ?`,
 		accEnc, refEnc, newExp, userID,
 	); dbErr != nil {
-		return "", nil, fmt.Errorf("儲存續期後之 Discord 憑證失敗: %w", dbErr)
+		return "", nil, fmt.Errorf("failed to persist refreshed Discord credentials: %w", dbErr)
 	}
 	b.TokenExpiresAt = newExp
 	return newAcc, b, nil
@@ -729,28 +729,28 @@ func BuildVisualActivity(inst *db.UserInstance, clientID, defaultPNG, domain str
 // ParseAndSanitizeManualJSON 校驗純手動 JSON 並強制鎖定 application_id 與防溢出上限。
 func ParseAndSanitizeManualJSON(rawText, clientID, fallbackTitle, fallbackPlatform string) (map[string]any, error) {
 	if len(rawText) > MaxManualJSONBytes {
-		return nil, &APIError{StatusCode: 413, Message: "手動 JSON 配置超過 8 KB 防溢出上限"}
+		return nil, &APIError{StatusCode: 413, Message: "Manual JSON exceeds 8 KB size limit"}
 	}
 	if strings.ContainsRune(rawText, '\x00') {
-		return nil, &APIError{StatusCode: 400, Message: "手動 JSON 不可包含空字元"}
+		return nil, &APIError{StatusCode: 400, Message: "Manual JSON must not contain NUL characters"}
 	}
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(rawText), &parsed); err != nil {
-		return nil, &APIError{StatusCode: 400, Message: fmt.Sprintf("手動 JSON 語法錯誤：%v", err)}
+		return nil, &APIError{StatusCode: 400, Message: fmt.Sprintf("Manual JSON syntax error: %v", err)}
 	}
 	if parsed == nil {
-		return nil, &APIError{StatusCode: 400, Message: "手動 JSON 最外層必須是 Object（{}）"}
+		return nil, &APIError{StatusCode: 400, Message: "Manual JSON root must be an object ({})"}
 	}
 
 	act := parsed
 	if rawActs, ok := parsed["activities"]; ok {
 		arr, isArr := rawActs.([]any)
 		if !isArr || len(arr) == 0 {
-			return nil, &APIError{StatusCode: 400, Message: "activities 必須是非空的物件陣列"}
+			return nil, &APIError{StatusCode: 400, Message: "activities must be a non-empty array of objects"}
 		}
 		first, isObj := arr[0].(map[string]any)
 		if !isObj {
-			return nil, &APIError{StatusCode: 400, Message: "activities[0] 必須是 JSON Object"}
+			return nil, &APIError{StatusCode: 400, Message: "activities[0] must be a JSON object"}
 		}
 		act = first
 	}
@@ -766,7 +766,7 @@ func ParseAndSanitizeManualJSON(rawText, clientID, fallbackTitle, fallbackPlatfo
 	if v, ok := clean["name"]; ok {
 		s, isStr := v.(string)
 		if !isStr || strings.TrimSpace(s) == "" || len([]rune(strings.TrimSpace(s))) > 128 {
-			return nil, &APIError{StatusCode: 400, Message: "手動 JSON 中的 name 必須是 1~128 字元字串"}
+			return nil, &APIError{StatusCode: 400, Message: "Manual JSON name must be a 1-128 character string"}
 		}
 		name = strings.TrimSpace(s)
 	}
@@ -779,7 +779,7 @@ func ParseAndSanitizeManualJSON(rawText, clientID, fallbackTitle, fallbackPlatfo
 	if v, ok := clean["type"]; ok {
 		f, isNum := v.(float64)
 		if !isNum || f != math.Trunc(f) || !AllowedActivityTypes[int(f)] {
-			return nil, &APIError{StatusCode: 400, Message: "手動 JSON 中的 type 僅允許整數 0、2、3 或 5"}
+			return nil, &APIError{StatusCode: 400, Message: "Manual JSON type must be 0, 2, 3, or 5"}
 		}
 		actType = int(f)
 	}
@@ -792,7 +792,7 @@ func ParseAndSanitizeManualJSON(rawText, clientID, fallbackTitle, fallbackPlatfo
 		}
 	}
 	if !AllowedPlatforms[plat] {
-		return nil, &APIError{StatusCode: 400, Message: "手動 JSON 中的 platform 不受支援"}
+		return nil, &APIError{StatusCode: 400, Message: "Unsupported platform in manual JSON"}
 	}
 	clean["platform"] = plat
 	return clean, nil
@@ -857,19 +857,19 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	cfg := s.Cfg.Get()
 	dcfg := cfg.DiscordReserved
 	if !dcfg.RuleAWebLinking {
-		return nil, &APIError{StatusCode: 400, Message: "管理員目前尚未啟用 Discord 規則 A"}
+		return nil, &APIError{StatusCode: 400, Message: "Administrator has not enabled Discord Rule A"}
 	}
 
 	u, err := s.Store.GetUserByID(userID)
 	if err != nil {
-		return nil, &APIError{StatusCode: 404, Message: "找不到指定用戶"}
+		return nil, &APIError{StatusCode: 404, Message: "User not found"}
 	}
 	inst, err := s.GetInstance(userID, slotIndex)
 	if err != nil {
-		return nil, &APIError{StatusCode: 404, Message: "找不到指定預設檔"}
+		return nil, &APIError{StatusCode: 404, Message: "Preset slot not found"}
 	}
 	if !inst.IsEnabled {
-		return nil, &APIError{StatusCode: 400, Message: "請先勾選「啟用此預設檔」再進行推播"}
+		return nil, &APIError{StatusCode: 400, Message: "Enable this preset slot before starting presence push"}
 	}
 
 	var otherActive int
@@ -882,7 +882,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	if otherActive >= cfg.Limits.MaxActiveInstances {
 		return nil, &APIError{
 			StatusCode: 400,
-			Message:    fmt.Sprintf("已達同時推播上限（最多同時推播 %d 個預設檔），請先停止其他運行中的預設檔。", cfg.Limits.MaxActiveInstances),
+			Message:    fmt.Sprintf("Concurrent active session limit reached (max %d); stop another running preset first.", cfg.Limits.MaxActiveInstances),
 		}
 	}
 
@@ -923,7 +923,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	var notes []string
 	status, respBody, retryAfter, reqErr := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
 	if reqErr != nil {
-		errMsg := fmt.Sprintf("連線 Discord API 失敗：%v", reqErr)
+		errMsg := fmt.Sprintf("Failed to reach Discord API: %v", reqErr)
 		recordPushBackoff(errMsg, 60, 30)
 		return nil, &APIError{StatusCode: 502, Message: errMsg}
 	}
@@ -932,7 +932,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	if status == http.StatusTooManyRequests {
 		waitSec := retryAfter + 3 + rand.IntN(6)
 		nextEp := time.Now().Unix() + int64(waitSec)
-		errMsg := fmt.Sprintf("觸發 Discord API 限流 (HTTP 429)，已自動退避 %d 秒後重試", waitSec)
+		errMsg := fmt.Sprintf("Discord API rate limited (HTTP 429); backing off %ds before retry", waitSec)
 		_, _ = s.Store.DB.Exec(`
 			UPDATE user_instances SET last_error = ?, next_push_epoch = ? WHERE user_id = ? AND slot_index = ?`,
 			errMsg, nextEp, userID, slotIndex,
@@ -945,7 +945,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 		existingSessTok = ""
 		status, respBody, retryAfter, reqErr = s.postHeadless(ctx, accessToken, actCurrent, "")
 		if reqErr != nil {
-			errMsg := fmt.Sprintf("重試推播失敗：%v", reqErr)
+			errMsg := fmt.Sprintf("Retry push failed: %v", reqErr)
 			recordPushBackoff(errMsg, 60, 30)
 			return nil, &APIError{StatusCode: 502, Message: errMsg}
 		}
@@ -965,7 +965,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 			if e2 == nil && (isSuccessStatus(st2) || b2 != respBody) {
 				status, respBody, retryAfter = st2, b2, ra2
 				lowerBody = strings.ToLower(respBody)
-				notes = append(notes, "已自動略過 Discord Headless API 暫不支援的進階連結、隊伍或顯示類型欄位")
+				notes = append(notes, "Skipped advanced URL/party/display_type fields unsupported by Discord Headless API")
 			}
 		}
 
@@ -976,7 +976,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 			if e3 == nil && (isSuccessStatus(st3) || b3 != respBody) {
 				status, respBody, retryAfter = st3, b3, ra3
 				lowerBody = strings.ToLower(respBody)
-				notes = append(notes, "已自動略過不被接受的底部按鈕欄位")
+				notes = append(notes, "Skipped rejected bottom buttons field")
 			}
 		}
 
@@ -986,7 +986,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 			st4, b4, ra4, e4 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
 			if e4 == nil && isSuccessStatus(st4) {
 				status, respBody, retryAfter = st4, b4, ra4
-				notes = append(notes, "已自動改以無自訂圖片模式推播")
+				notes = append(notes, "Fell back to pushing without custom image assets")
 			}
 		}
 	}
@@ -997,7 +997,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 		existingSessTok = ""
 		status, respBody, retryAfter, reqErr = s.postHeadless(ctx, accessToken, actCurrent, "")
 		if reqErr != nil {
-			errMsg := fmt.Sprintf("重建會話失敗：%v", reqErr)
+			errMsg := fmt.Sprintf("Failed to recreate session: %v", reqErr)
 			recordPushBackoff(errMsg, 60, 30)
 			return nil, &APIError{StatusCode: 502, Message: errMsg}
 		}
@@ -1005,7 +1005,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 
 	if status == http.StatusTooManyRequests {
 		waitSec := retryAfter + 3 + rand.IntN(6)
-		errMsg := fmt.Sprintf("觸發 Discord API 限流 (HTTP 429)，已自動退避 %d 秒後重試", waitSec)
+		errMsg := fmt.Sprintf("Discord API rate limited (HTTP 429); backing off %ds before retry", waitSec)
 		recordPushBackoff(errMsg, waitSec, 0)
 		return nil, &APIError{StatusCode: 429, Message: errMsg, RetryAfter: waitSec}
 	}
@@ -1015,7 +1015,7 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 		if len(snippet) > 1500 {
 			snippet = snippet[:1500]
 		}
-		errMsg := fmt.Sprintf("Discord 推播失敗 (HTTP %d): %s", status, snippet)
+		errMsg := fmt.Sprintf("Discord push failed (HTTP %d): %s", status, snippet)
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
 			// 授權已被 Discord 撤銷或權限失效：立即停推避免每 15 秒反覆重試
 			_, _ = s.Store.DB.Exec(`
@@ -1043,11 +1043,11 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	}
 
 	if otherActive >= 1 {
-		notes = append(notes, "提醒：目前正同時推播多個預設檔，可能會出錯或產生顯示衝突")
+		notes = append(notes, "Notice: multiple presets are running concurrently, which may cause display conflicts")
 	}
 	warnNote := ""
 	if len(notes) > 0 {
-		warnNote = "（" + strings.Join(notes, "；") + "）"
+		warnNote = " (" + strings.Join(notes, "; ") + ")"
 	}
 
 	nowStr := db.UTCNow()
@@ -1160,7 +1160,7 @@ func (s *DiscordService) deleteRemoteSessionUnlocked(ctx context.Context, userID
 		if err != nil {
 			if !bestEffort {
 				_, _ = s.Store.DB.Exec(`UPDATE user_instances SET last_error = ? WHERE user_id = ? AND slot_index = ?`,
-					"清除遠端狀態時無法取得憑證", userID, slotIndex)
+					"Failed to obtain credentials while clearing remote presence", userID, slotIndex)
 			}
 			_, _ = s.Store.DB.Exec(`UPDATE user_instances SET headless_session_token_enc = '' WHERE user_id = ? AND slot_index = ?`, userID, slotIndex)
 			return
@@ -1179,7 +1179,7 @@ func (s *DiscordService) deleteRemoteSessionUnlocked(ctx context.Context, userID
 			_ = resp.Body.Close()
 		} else if !bestEffort {
 			_, _ = s.Store.DB.Exec(`UPDATE user_instances SET last_error = ? WHERE user_id = ? AND slot_index = ?`,
-				fmt.Sprintf("清除遠端狀態警告：%v", derr), userID, slotIndex)
+				fmt.Sprintf("Remote presence cleanup warning: %v", derr), userID, slotIndex)
 		}
 	}
 	_, _ = s.Store.DB.Exec(`UPDATE user_instances SET headless_session_token_enc = '' WHERE user_id = ? AND slot_index = ?`, userID, slotIndex)

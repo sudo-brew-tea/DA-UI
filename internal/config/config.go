@@ -17,7 +17,7 @@ import (
 )
 
 // AppVersion 可透過建置階段 -ldflags 覆寫。
-var AppVersion = "DA-UI 0.7.1 (2026-12-07)"
+var AppVersion = "DA-UI 0.7.2 (2026-12-07)"
 
 const (
 	DefaultOAuthScope  = "openid sdk.social_layer_presence"
@@ -140,10 +140,10 @@ func NormalizeAdminPath(p string) (string, error) {
 	}
 	p = strings.TrimRight(p, "/")
 	if _, bad := reservedAdminPaths[strings.ToLower(p)]; bad {
-		return "", fmt.Errorf("ADMIN_PATH 不可設為系統保留路徑：%s", p)
+		return "", fmt.Errorf("ADMIN_PATH cannot be a reserved system path: %s", p)
 	}
 	if strings.Contains(p, "..") || strings.ContainsAny(p, " \t\r\n?#") {
-		return "", errors.New("ADMIN_PATH 包含非法字元")
+		return "", errors.New("ADMIN_PATH contains invalid characters")
 	}
 	return p, nil
 }
@@ -179,7 +179,7 @@ func Load() (*Manager, error) {
 
 	for _, dir := range []string{env.DataDir, env.UploadDir, filepath.Dir(env.PortalFile)} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return nil, fmt.Errorf("建立目錄失敗 (%s): %w", dir, err)
+			return nil, fmt.Errorf("failed to create directory (%s): %w", dir, err)
 		}
 	}
 
@@ -204,7 +204,7 @@ func (m *Manager) defaultRootConfig(adminPath string) RootConfig {
 		Version: AppVersion,
 		Site: SiteConfig{
 			PublicAppTitle:  "DA-UI Public Binding",
-			PublicAppNotice: "透過 Discord Social SDK（規則 A）安全綁定並管理自訂動態牆狀態",
+			PublicAppNotice: "Securely link and manage custom Discord Rich Presence via Discord Social SDK (Rule A).",
 			DefaultPNG:      "",
 		},
 		DiscordReserved: DiscordConfig{
@@ -257,7 +257,7 @@ func (m *Manager) loadOrCreateRootConfig() error {
 	raw, err := os.ReadFile(m.RootPath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("讀取 root_config.json 失敗: %w", err)
+			return fmt.Errorf("failed to read root_config.json: %w", err)
 		}
 		adminPath := m.Env.AdminPath
 		if adminPath == "" {
@@ -275,7 +275,7 @@ func (m *Manager) loadOrCreateRootConfig() error {
 
 	var cfg RootConfig
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return fmt.Errorf("解析 root_config.json 失敗: %w", err)
+		return fmt.Errorf("failed to parse root_config.json: %w", err)
 	}
 	m.normalizeRootConfig(&cfg)
 
@@ -367,24 +367,24 @@ func (m *Manager) ReadRaw() (content string, hasBackup bool, err error) {
 // SaveRawJSON 校驗管理員手動提交的 JSON 並原子寫入。
 func (m *Manager) SaveRawJSON(raw string) error {
 	if len(raw) > MaxRootConfigBytes {
-		return errors.New("根設定檔超過 64 KB 上限")
+		return errors.New("root config exceeds 64 KB limit")
 	}
 	if strings.ContainsRune(raw, '\x00') {
-		return errors.New("根設定檔不可包含空字元")
+		return errors.New("root config must not contain NUL characters")
 	}
 	var generic map[string]any
 	if err := json.Unmarshal([]byte(raw), &generic); err != nil {
-		return fmt.Errorf("JSON 語法錯誤：%w", err)
+		return fmt.Errorf("invalid JSON syntax: %w", err)
 	}
 	for _, reqKey := range []string{"project", "site", "discord_reserved", "limits"} {
 		if _, ok := generic[reqKey]; !ok {
-			return fmt.Errorf("缺少必要根欄位：%s", reqKey)
+			return fmt.Errorf("missing required root field: %s", reqKey)
 		}
 	}
 
 	var parsed RootConfig
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return fmt.Errorf("設定檔結構錯誤：%w", err)
+		return fmt.Errorf("invalid root config structure: %w", err)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -412,11 +412,11 @@ func (m *Manager) Rollback() (string, error) {
 	defer m.mu.Unlock()
 	bakRaw, err := os.ReadFile(m.BackupPath)
 	if err != nil {
-		return "", errors.New("目前沒有可還原的備份檔")
+		return "", errors.New("no backup file available to roll back")
 	}
 	var parsed RootConfig
 	if err := json.Unmarshal(bakRaw, &parsed); err != nil {
-		return "", fmt.Errorf("備份檔格式損毀：%w", err)
+		return "", fmt.Errorf("backup file is corrupted: %w", err)
 	}
 	m.normalizeRootConfig(&parsed)
 	if err := m.writeRootLocked(parsed, false); err != nil {

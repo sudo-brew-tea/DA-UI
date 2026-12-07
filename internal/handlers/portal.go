@@ -97,7 +97,7 @@ func (a *App) ServeAdminPage(w http.ResponseWriter, r *http.Request) {
 	full := filepath.Join(a.Cfg.Env.WebDir, "admin", "index.html")
 	raw, err := os.ReadFile(full)
 	if err != nil {
-		middleware.WriteError(w, http.StatusNotFound, "前端介面檔案尚未部署：admin/index.html")
+		middleware.WriteError(w, http.StatusNotFound, "Frontend asset not found: admin/index.html")
 		return
 	}
 	adminJS := a.Cfg.AdminPath() + "/app.js"
@@ -231,7 +231,7 @@ func (a *App) handlePublicAppInfo(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleDiscordAuthorize(w http.ResponseWriter, r *http.Request) {
 	u := a.Guard.ResolveWebUser(r)
 	if u == nil {
-		http.Redirect(w, r, "/app?err="+url.QueryEscape("請先登入小後臺帳號"), http.StatusFound)
+		http.Redirect(w, r, "/app?err="+url.QueryEscape("Please sign in to your user panel first"), http.StatusFound)
 		return
 	}
 
@@ -239,7 +239,7 @@ func (a *App) handleDiscordAuthorize(w http.ResponseWriter, r *http.Request) {
 	reqSlug := strings.TrimSpace(r.URL.Query().Get("slug"))
 	if reqSlug != "" && reqSlug != u.Slug {
 		if u.Role != "admin" || !slugRe.MatchString(reqSlug) {
-			http.Redirect(w, r, "/app?err="+url.QueryEscape("無權操作指定小後臺"), http.StatusFound)
+			http.Redirect(w, r, "/app?err="+url.QueryEscape("Access denied for the requested user panel"), http.StatusFound)
 			return
 		}
 		if t, err := a.Store.GetUserBySlug(reqSlug); err == nil {
@@ -278,7 +278,7 @@ func (a *App) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 	code := strings.TrimSpace(q.Get("code"))
 	state := strings.TrimSpace(q.Get("state"))
 	if code == "" || state == "" {
-		http.Redirect(w, r, "/app?err="+url.QueryEscape("請勿直接開啟回調網址，請由小後臺或公開頁點選「連結 Discord」進入"), http.StatusFound)
+		http.Redirect(w, r, "/app?err="+url.QueryEscape("Do not open the callback URL directly; click Link Discord from your user panel or /app"), http.StatusFound)
 		return
 	}
 
@@ -322,16 +322,16 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if dummyPasswordHash != "" {
 			_ = crypto.VerifyPassword(password, dummyPasswordHash)
 		}
-		middleware.WriteError(w, http.StatusUnauthorized, "帳號或密碼錯誤，或該帳號已停用")
+		middleware.WriteError(w, http.StatusUnauthorized, "Invalid username or password, or account disabled")
 		return
 	}
 	if !crypto.VerifyPassword(password, u.PasswordHash) {
-		middleware.WriteError(w, http.StatusUnauthorized, "帳號或密碼錯誤，或該帳號已停用")
+		middleware.WriteError(w, http.StatusUnauthorized, "Invalid username or password, or account disabled")
 		return
 	}
 
 	if req.ExpectedSlug != "" && u.Role != "admin" && u.Slug != req.ExpectedSlug {
-		middleware.WriteError(w, http.StatusForbidden, "此帳號不屬於該小後臺路徑")
+		middleware.WriteError(w, http.StatusForbidden, "This account does not belong to this subpanel URL")
 		return
 	}
 
@@ -340,7 +340,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimSpace(req.TOTPCode)
 		if code == "" {
 			middleware.WriteJSON(w, http.StatusUnauthorized, map[string]any{
-				"detail":       "請輸入 6 位數兩步驟驗證碼 (2FA)",
+				"detail":       "Please enter your 6-digit 2FA verification code",
 				"require_totp": true,
 			})
 			return
@@ -348,7 +348,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		sec, derr := a.Crypto.Decrypt(u.TOTPSecretEnc)
 		if derr != nil || !a.verifyAndConsumeTOTP(u.ID, sec, code) {
 			middleware.WriteJSON(w, http.StatusUnauthorized, map[string]any{
-				"detail":       "兩步驟驗證碼 (2FA) 錯誤、已過期或已使用",
+				"detail":       "Invalid, expired, or already-used 2FA verification code",
 				"require_totp": true,
 			})
 			return
@@ -357,13 +357,13 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	tok, err := a.Crypto.SignToken(u.ID, u.Role, u.TokenVersion, "web", WebSessionTTL)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "簽發 Session 失敗")
+		middleware.WriteError(w, http.StatusInternalServerError, "Failed to issue session token")
 		return
 	}
 	a.setSessionCookie(w, r, tok)
 
 	if u.Role == "admin" {
-		a.Store.LogAudit(u.ID, u.Username, "admin.login", u.Username, "管理員登入成功", a.clientIP(r))
+		a.Store.LogAudit(u.ID, u.Username, "admin.login", u.Username, "Administrator signed in", a.clientIP(r))
 	}
 
 	middleware.WriteJSON(w, http.StatusOK, map[string]any{
@@ -378,7 +378,7 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 		// 登出立即遞增 token_version，作廢所有舊 Cookie 與已簽發憑證
 		_ = a.Store.BumpTokenVersion(u.ID)
 		if u.Role == "admin" {
-			a.Store.LogAudit(u.ID, u.Username, "admin.logout", u.Username, "主動登出並撤銷所有舊 Session", a.clientIP(r))
+			a.Store.LogAudit(u.ID, u.Username, "admin.logout", u.Username, "Signed out and revoked previous sessions", a.clientIP(r))
 		}
 	}
 	a.clearSessionCookie(w, r)

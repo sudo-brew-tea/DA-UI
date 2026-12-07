@@ -140,7 +140,10 @@ const ActApp = {
     const ready = !!this.overview.rule_a_ready;
     const isManual = !!inst.manual_mode;
 
-    document.getElementById('actSlotHead').textContent = `${DAUI.t('sub_slot_prefix')}${inst.slot_index}：${inst.profile_name}`;
+    const slotPrefix = `${DAUI.t('sub_slot_prefix')}${inst.slot_index}`;
+    document.getElementById('actSlotHead').textContent = (inst.profile_name && inst.profile_name !== slotPrefix)
+      ? `${slotPrefix}: ${inst.profile_name}`
+      : slotPrefix;
     document.getElementById('actSlotLive').classList.toggle('hidden', !isLive);
     document.getElementById('actSlotManualBadge').classList.toggle('hidden', !isManual);
     document.getElementById('actManualWarn').classList.toggle('hidden', !isManual);

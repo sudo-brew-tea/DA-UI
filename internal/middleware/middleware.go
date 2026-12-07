@@ -231,15 +231,15 @@ func (g *Guard) SecurityAndSizeGuard(next http.Handler) http.Handler {
 		// 3. 依路徑計算 Body 上限
 		limit := g.bodyLimitForPath(path)
 		if r.ContentLength > limit {
-			WriteError(w, http.StatusRequestEntityTooLarge, "請求內容過大，已觸發防溢出保護")
+			WriteError(w, http.StatusRequestEntityTooLarge, "Request body exceeds size limit")
 			return
 		}
 		if r.Header.Get("Content-Length") != "" {
 			if cl, err := strconv.ParseInt(strings.TrimSpace(r.Header.Get("Content-Length")), 10, 64); err != nil || cl < 0 {
-				WriteError(w, http.StatusBadRequest, "無效的 Content-Length 標頭")
+				WriteError(w, http.StatusBadRequest, "Invalid Content-Length header")
 				return
 			} else if cl > limit {
-				WriteError(w, http.StatusRequestEntityTooLarge, "請求內容過大，已觸發防溢出保護")
+				WriteError(w, http.StatusRequestEntityTooLarge, "Request body exceeds size limit")
 				return
 			}
 		}
@@ -272,7 +272,7 @@ func (g *Guard) LimitByIP(prefix string, limit int, window time.Duration, next h
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := ClientIP(r, g.Cfg.Env.TrustProxy)
 		if !g.Limiter.Allow(prefix+":"+ip, limit, window) {
-			WriteError(w, http.StatusTooManyRequests, "請求過於頻繁，請稍後再試")
+			WriteError(w, http.StatusTooManyRequests, "Too many requests, please try again later")
 			return
 		}
 		next(w, r)
@@ -301,7 +301,7 @@ func (g *Guard) RequireWebUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u := g.ResolveWebUser(r)
 		if u == nil {
-			WriteError(w, http.StatusUnauthorized, "請先登入")
+			WriteError(w, http.StatusUnauthorized, "Authentication required")
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxUserKey, u)
@@ -315,7 +315,7 @@ func (g *Guard) RequireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return g.RequireWebUser(func(w http.ResponseWriter, r *http.Request) {
 		u := GetUser(r.Context())
 		if u == nil || u.Role != "admin" || GetAuthScope(r.Context()) != "web" {
-			WriteError(w, http.StatusForbidden, "僅限管理員大後臺存取")
+			WriteError(w, http.StatusForbidden, "Administrator access required")
 			return
 		}
 		next(w, r)
@@ -326,23 +326,23 @@ func (g *Guard) RequireAdmin(next http.HandlerFunc) http.HandlerFunc {
 func (g *Guard) RequireActivityUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !g.Cfg.Get().DiscordReserved.RuleBEmbeddedActivity {
-			WriteError(w, http.StatusForbidden, "管理員目前尚未啟用方案 B（Discord 內嵌活動遙控）")
+			WriteError(w, http.StatusForbidden, "Rule B (Discord Embedded Activity Remote) is not enabled")
 			return
 		}
 		auth := strings.TrimSpace(r.Header.Get("Authorization"))
 		if !strings.HasPrefix(auth, "Bearer ") {
-			WriteError(w, http.StatusUnauthorized, "缺少內嵌活動授權憑證")
+			WriteError(w, http.StatusUnauthorized, "Missing Activity authentication token")
 			return
 		}
 		rawTok := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
 		claims, err := g.Crypto.VerifyToken(rawTok, "activity")
 		if err != nil {
-			WriteError(w, http.StatusUnauthorized, "內嵌活動憑證無效或已過期，請重新開啟活動")
+			WriteError(w, http.StatusUnauthorized, "Activity token is invalid or expired; please reopen the Activity")
 			return
 		}
 		u, err := g.Store.GetUserByID(claims.UserID)
 		if err != nil || !u.IsActive || u.TokenVersion != claims.TokenVersion {
-			WriteError(w, http.StatusUnauthorized, "帳號已停用或憑證已被撤銷")
+			WriteError(w, http.StatusUnauthorized, "Account disabled or session revoked")
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxUserKey, u)
