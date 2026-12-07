@@ -480,8 +480,8 @@ func (s *Store) BumpTokenVersion(userID int64) error {
 
 // LogAudit 寫入管理員與系統安全稽核紀錄（自動保留最新 5000 筆）。
 func (s *Store) LogAudit(actorID int64, actorUser, action, target, detail, ip string) {
-	if len(detail) > 500 {
-		detail = detail[:500]
+	if runes := []rune(detail); len(runes) > 500 {
+		detail = string(runes[:500])
 	}
 	_, _ = s.DB.Exec(`
 		INSERT INTO audit_logs (actor_user_id, actor_username, action, target, detail, ip, created_at)

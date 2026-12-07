@@ -324,26 +324,33 @@ func computeTOTP(secret string, counter uint64) (string, error) {
 	return fmt.Sprintf("%06d", code%1_000_000), nil
 }
 
-// VerifyTOTP 驗證 6 位數驗證碼，容許前後各 1 個時間窗口（±30 秒時鐘偏移）。
-func VerifyTOTP(secret, code string, now time.Time) bool {
+// VerifyTOTPStep 驗證 6 位數驗證碼並回傳命中的 30 秒時間步（容許前後各 1 個時間窗口，供防重放檢查）。
+func VerifyTOTPStep(secret, code string, now time.Time) (uint64, bool) {
 	code = strings.TrimSpace(code)
 	if len(code) != 6 {
-		return false
+		return 0, false
 	}
 	step := uint64(now.Unix() / 30)
 	for delta := int64(-1); delta <= 1; delta++ {
 		if delta < 0 && step == 0 {
 			continue
 		}
-		candidate, err := computeTOTP(secret, uint64(int64(step)+delta))
+		targetStep := uint64(int64(step) + delta)
+		candidate, err := computeTOTP(secret, targetStep)
 		if err != nil {
-			return false
+			return 0, false
 		}
 		if subtle.ConstantTimeCompare([]byte(candidate), []byte(code)) == 1 {
-			return true
+			return targetStep, true
 		}
 	}
-	return false
+	return 0, false
+}
+
+// VerifyTOTP 驗證 6 位數驗證碼，容許前後各 1 個時間窗口（±30 秒時鐘偏移）。
+func VerifyTOTP(secret, code string, now time.Time) bool {
+	_, ok := VerifyTOTPStep(secret, code, now)
+	return ok
 }
 
 // ================= 隨機安全憑證與 Webhook API Key =================

@@ -40,7 +40,7 @@
       } catch (_) {}
       document.documentElement.lang = lang;
       this.applyI18n();
-      document.querySelectorAll('select.lang-sel').forEach(s => { s.value = lang; });
+      document.querySelectorAll('select[data-daui-lang="1"]').forEach(s => { s.value = lang; });
     },
 
     t(key, fallback) {
@@ -64,6 +64,7 @@
       el.innerHTML = '';
       const sel = document.createElement('select');
       sel.className = 'lang-sel';
+      sel.dataset.dauiLang = '1';
       [
         ['zh-TW', '繁體中文'],
         ['zh-CN', '简体中文'],

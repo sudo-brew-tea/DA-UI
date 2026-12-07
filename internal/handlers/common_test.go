@@ -4,6 +4,10 @@
 package handlers
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sudo-brew-tea/DA-UI/internal/crypto"
@@ -78,5 +82,53 @@ func TestPasswordCleanConsistencyBetweenChangeAndLogin(t *testing.T) {
 	}
 	if len([]rune(shortCleaned)) >= 6 {
 		t.Fatalf("expected trimmed short password < 6 runes, got %q", shortCleaned)
+	}
+}
+
+func TestSafeStaticHandlerBlocksAdminHTMLAndDirListing(t *testing.T) {
+	webDir := t.TempDir()
+	mustWrite := func(rel, content string) {
+		p := filepath.Join(webDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", rel, err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+	mustWrite("shared/common.js", "console.log('ok');")
+	mustWrite("subpanel/app.js", "console.log('sub');")
+	mustWrite("subpanel/index.html", "<h1>sub</h1>")
+	mustWrite("admin/index.html", "<h1>admin</h1>")
+	mustWrite("admin/app.js", "console.log('admin');")
+
+	app := &App{}
+	h := http.StripPrefix("/static/", app.safeStaticHandler(webDir))
+
+	allowed := []string{"/static/shared/common.js", "/static/subpanel/app.js"}
+	for _, path := range allowed {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for %s, got %d", path, rec.Code)
+		}
+	}
+
+	blocked := []string{
+		"/static/",
+		"/static/shared/",
+		"/static/admin/",
+		"/static/admin/index.html",
+		"/static/admin/app.js",
+		"/static/subpanel/index.html",
+	}
+	for _, path := range blocked {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for %s, got %d", path, rec.Code)
+		}
 	}
 }

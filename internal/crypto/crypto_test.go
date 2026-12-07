@@ -141,6 +141,9 @@ func TestTOTPAndWebhookKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("computeTOTP failed: %v", err)
 	}
+	if step, ok := VerifyTOTPStep(secret, code, now); !ok || step != uint64(now.Unix()/30) {
+		t.Fatalf("expected valid TOTP code %q to match step %d, got step=%d ok=%v", code, uint64(now.Unix()/30), step, ok)
+	}
 	if !VerifyTOTP(secret, code, now) {
 		t.Fatalf("expected valid TOTP code %q to pass", code)
 	}

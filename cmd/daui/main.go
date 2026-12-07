@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -75,12 +76,18 @@ func main() {
 	mux := http.NewServeMux()
 	app.RegisterRoutes(mux)
 
-	// 動態匹配大後臺隱藏路徑（支援於 root_config.json 修改後即時生效）
+	// 動態匹配大後臺隱藏路徑（支援於 root_config.json 修改後即時生效，且 admin/app.js 僅經密徑提供）
 	dynamicRouter := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ap := cfgMgr.AdminPath()
-		if r.Method == http.MethodGet && ap != "" && (r.URL.Path == ap || r.URL.Path == ap+"/") {
-			app.ServeAdminPage(w, r)
-			return
+		if r.Method == http.MethodGet && ap != "" {
+			if r.URL.Path == ap || r.URL.Path == ap+"/" {
+				app.ServeAdminPage(w, r)
+				return
+			}
+			if r.URL.Path == ap+"/app.js" {
+				app.ServeAdminJS(w, r)
+				return
+			}
 		}
 		mux.ServeHTTP(w, r)
 	})
@@ -109,10 +116,12 @@ func main() {
 		}
 	}()
 
+	listenFailed := false
 	select {
 	case <-rootCtx.Done():
 		log.Println("[shutdown] 收到停機訊號，開始優雅關閉...")
 	case sErr := <-errCh:
+		listenFailed = true
 		log.Printf("[fatal] HTTP 服務異常中止: %v", sErr)
 		stopSignal()
 	}
@@ -127,6 +136,9 @@ func main() {
 	_, _ = store.DB.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`)
 	if err := store.Close(); err != nil {
 		log.Printf("[shutdown] 資料庫關閉警告: %v", err)
+	}
+	if listenFailed {
+		os.Exit(1)
 	}
 	log.Println("[shutdown] DA-UI 已安全停機。")
 }

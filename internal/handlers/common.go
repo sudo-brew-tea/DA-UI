@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -38,13 +40,15 @@ var (
 
 // App 聚合所有處理器所需的服務與組件。
 type App struct {
-	Cfg       *config.Manager
-	Store     *db.Store
-	Crypto    *crypto.Service
-	Guard     *middleware.Guard
-	Discord   *services.DiscordService
-	Images    *services.ImageService
-	StartedAt time.Time
+	Cfg          *config.Manager
+	Store        *db.Store
+	Crypto       *crypto.Service
+	Guard        *middleware.Guard
+	Discord      *services.DiscordService
+	Images       *services.ImageService
+	StartedAt    time.Time
+	totpMu       sync.Mutex
+	totpLastStep map[int64]uint64
 }
 
 func NewApp(
@@ -56,14 +60,33 @@ func NewApp(
 	img *services.ImageService,
 ) *App {
 	return &App{
-		Cfg:       cfg,
-		Store:     store,
-		Crypto:    cry,
-		Guard:     guard,
-		Discord:   dc,
-		Images:    img,
-		StartedAt: time.Now().UTC(),
+		Cfg:          cfg,
+		Store:        store,
+		Crypto:       cry,
+		Guard:        guard,
+		Discord:      dc,
+		Images:       img,
+		StartedAt:    time.Now().UTC(),
+		totpLastStep: make(map[int64]uint64),
 	}
+}
+
+// verifyAndConsumeTOTP 驗證 6 位數 TOTP 並防止同一時間步的驗證碼於 ±30 秒窗口內重放使用。
+func (a *App) verifyAndConsumeTOTP(userID int64, secret, code string) bool {
+	step, ok := crypto.VerifyTOTPStep(secret, code, time.Now())
+	if !ok {
+		return false
+	}
+	a.totpMu.Lock()
+	defer a.totpMu.Unlock()
+	if a.totpLastStep == nil {
+		a.totpLastStep = make(map[int64]uint64)
+	}
+	if prev, exists := a.totpLastStep[userID]; exists && step <= prev {
+		return false
+	}
+	a.totpLastStep[userID] = step
+	return true
 }
 
 // RegisterRoutes 將所有模組路由掛載至主 ServeMux。
@@ -91,7 +114,8 @@ func (a *App) handleServiceErr(w http.ResponseWriter, err error) {
 		middleware.WriteError(w, apiErr.StatusCode, apiErr.Message)
 		return
 	}
-	middleware.WriteError(w, http.StatusInternalServerError, "伺服器內部錯誤："+err.Error())
+	log.Printf("[http] internal error: %v", err)
+	middleware.WriteError(w, http.StatusInternalServerError, "伺服器內部錯誤，請稍後再試或檢查服務日誌")
 }
 
 // decodeStrictJSON 嚴格解析 JSON 請求體（禁止未知欄位、防溢出、拒絕尾端多餘內容）。

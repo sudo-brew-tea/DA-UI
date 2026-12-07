@@ -543,7 +543,15 @@ func (s *DiscordService) ensureFreshTokenUnlocked(ctx context.Context, userID in
 		errMsg := fmt.Sprintf("Token 自動續期失敗 (HTTP %d)", status)
 		_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
 		if status == http.StatusBadRequest || status == http.StatusUnauthorized {
-			_, _ = s.Store.DB.Exec(`UPDATE user_instances SET keepalive_active = 0, last_error = ? WHERE user_id = ?`, errMsg, userID)
+			_, _ = s.Store.DB.Exec(`UPDATE user_instances SET keepalive_active = 0, next_push_epoch = 0, last_error = ? WHERE user_id = ?`, errMsg, userID)
+		} else {
+			// 非 400/401（如網路異常、429、5xx）自動推遲該用戶活躍實例的下次重試時間，避免每 15 秒重複打 Discord
+			backoffEp := time.Now().Unix() + int64(90+rand.IntN(60))
+			_, _ = s.Store.DB.Exec(`
+				UPDATE user_instances SET last_error = ?, next_push_epoch = ?
+				WHERE user_id = ? AND keepalive_active = 1`,
+				errMsg, backoffEp, userID,
+			)
 		}
 		return "", nil, &APIError{StatusCode: 502, Message: errMsg}
 	}
@@ -567,12 +575,14 @@ func (s *DiscordService) ensureFreshTokenUnlocked(ctx context.Context, userID in
 	if err != nil {
 		return "", nil, err
 	}
-	_, _ = s.Store.DB.Exec(`
+	if _, dbErr := s.Store.DB.Exec(`
 		UPDATE discord_bindings
 		SET access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ?, last_error = ''
 		WHERE user_id = ?`,
 		accEnc, refEnc, newExp, userID,
-	)
+	); dbErr != nil {
+		return "", nil, fmt.Errorf("儲存續期後之 Discord 憑證失敗: %w", dbErr)
+	}
 	b.TokenExpiresAt = newExp
 	return newAcc, b, nil
 }
@@ -898,11 +908,23 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 		return nil, err
 	}
 
+	recordPushBackoff := func(errMsg string, minSec, jitterSec int) {
+		wait := minSec
+		if jitterSec > 0 {
+			wait += rand.IntN(jitterSec)
+		}
+		nextEp := time.Now().Unix() + int64(wait)
+		_, _ = s.Store.DB.Exec(`
+			UPDATE user_instances SET last_error = ?, next_push_epoch = ? WHERE user_id = ? AND slot_index = ?`,
+			errMsg, nextEp, userID, slotIndex,
+		)
+	}
+
 	var notes []string
 	status, respBody, retryAfter, reqErr := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
 	if reqErr != nil {
 		errMsg := fmt.Sprintf("連線 Discord API 失敗：%v", reqErr)
-		_, _ = s.Store.DB.Exec(`UPDATE user_instances SET last_error = ? WHERE user_id = ? AND slot_index = ?`, errMsg, userID, slotIndex)
+		recordPushBackoff(errMsg, 60, 30)
 		return nil, &APIError{StatusCode: 502, Message: errMsg}
 	}
 
@@ -921,9 +943,11 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	// 舊會話在遠端已失效（404）才清空 token 重建
 	if status == http.StatusNotFound && existingSessTok != "" {
 		existingSessTok = ""
-		status, respBody, _, reqErr = s.postHeadless(ctx, accessToken, actCurrent, "")
+		status, respBody, retryAfter, reqErr = s.postHeadless(ctx, accessToken, actCurrent, "")
 		if reqErr != nil {
-			return nil, &APIError{StatusCode: 502, Message: fmt.Sprintf("重試推播失敗：%v", reqErr)}
+			errMsg := fmt.Sprintf("重試推播失敗：%v", reqErr)
+			recordPushBackoff(errMsg, 60, 30)
+			return nil, &APIError{StatusCode: 502, Message: errMsg}
 		}
 	}
 
@@ -937,9 +961,9 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 			opts.IncludeDisplayType = false
 			opts.IncludeParty = false
 			actCurrent = BuildVisualActivity(inst, dcfg.ClientID, cfg.Site.DefaultPNG, s.Cfg.Env.Domain, startTsMs, opts)
-			st2, b2, _, e2 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
+			st2, b2, ra2, e2 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
 			if e2 == nil && (isSuccessStatus(st2) || b2 != respBody) {
-				status, respBody = st2, b2
+				status, respBody, retryAfter = st2, b2, ra2
 				lowerBody = strings.ToLower(respBody)
 				notes = append(notes, "已自動略過 Discord Headless API 暫不支援的進階連結、隊伍或顯示類型欄位")
 			}
@@ -948,9 +972,9 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 		if status == http.StatusBadRequest && strings.Contains(lowerBody, "buttons") {
 			opts.IncludeButtons = false
 			actCurrent = BuildVisualActivity(inst, dcfg.ClientID, cfg.Site.DefaultPNG, s.Cfg.Env.Domain, startTsMs, opts)
-			st3, b3, _, e3 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
+			st3, b3, ra3, e3 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
 			if e3 == nil && (isSuccessStatus(st3) || b3 != respBody) {
-				status, respBody = st3, b3
+				status, respBody, retryAfter = st3, b3, ra3
 				lowerBody = strings.ToLower(respBody)
 				notes = append(notes, "已自動略過不被接受的底部按鈕欄位")
 			}
@@ -959,9 +983,9 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 		if status == http.StatusBadRequest && strings.Contains(lowerBody, "assets") {
 			opts.IncludeAssets = false
 			actCurrent = BuildVisualActivity(inst, dcfg.ClientID, cfg.Site.DefaultPNG, s.Cfg.Env.Domain, startTsMs, opts)
-			st4, b4, _, e4 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
+			st4, b4, ra4, e4 := s.postHeadless(ctx, accessToken, actCurrent, existingSessTok)
 			if e4 == nil && isSuccessStatus(st4) {
-				status, respBody = st4, b4
+				status, respBody, retryAfter = st4, b4, ra4
 				notes = append(notes, "已自動改以無自訂圖片模式推播")
 			}
 		}
@@ -971,10 +995,19 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 	if (status == http.StatusBadRequest || status == http.StatusNotFound) && existingSessTok != "" {
 		s.deleteRemoteSessionUnlocked(ctx, userID, slotIndex, existingSessTok, accessToken, true)
 		existingSessTok = ""
-		status, respBody, _, reqErr = s.postHeadless(ctx, accessToken, actCurrent, "")
+		status, respBody, retryAfter, reqErr = s.postHeadless(ctx, accessToken, actCurrent, "")
 		if reqErr != nil {
-			return nil, &APIError{StatusCode: 502, Message: fmt.Sprintf("重建會話失敗：%v", reqErr)}
+			errMsg := fmt.Sprintf("重建會話失敗：%v", reqErr)
+			recordPushBackoff(errMsg, 60, 30)
+			return nil, &APIError{StatusCode: 502, Message: errMsg}
 		}
+	}
+
+	if status == http.StatusTooManyRequests {
+		waitSec := retryAfter + 3 + rand.IntN(6)
+		errMsg := fmt.Sprintf("觸發 Discord API 限流 (HTTP 429)，已自動退避 %d 秒後重試", waitSec)
+		recordPushBackoff(errMsg, waitSec, 0)
+		return nil, &APIError{StatusCode: 429, Message: errMsg, RetryAfter: waitSec}
 	}
 
 	if !isSuccessStatus(status) {
@@ -983,7 +1016,15 @@ func (s *DiscordService) pushInstanceUnlocked(ctx context.Context, userID int64,
 			snippet = snippet[:1500]
 		}
 		errMsg := fmt.Sprintf("Discord 推播失敗 (HTTP %d): %s", status, snippet)
-		_, _ = s.Store.DB.Exec(`UPDATE user_instances SET last_error = ? WHERE user_id = ? AND slot_index = ?`, errMsg, userID, slotIndex)
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
+			// 授權已被 Discord 撤銷或權限失效：立即停推避免每 15 秒反覆重試
+			_, _ = s.Store.DB.Exec(`
+				UPDATE user_instances SET keepalive_active = 0, next_push_epoch = 0, last_error = ?
+				WHERE user_id = ? AND slot_index = ?`, errMsg, userID, slotIndex)
+			_, _ = s.Store.DB.Exec(`UPDATE discord_bindings SET last_error = ? WHERE user_id = ?`, errMsg, userID)
+			return nil, &APIError{StatusCode: status, Message: errMsg}
+		}
+		recordPushBackoff(errMsg, 90, 60)
 		return nil, &APIError{StatusCode: 502, Message: errMsg}
 	}
 

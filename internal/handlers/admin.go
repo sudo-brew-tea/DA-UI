@@ -285,12 +285,18 @@ func (a *App) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.AllowShowJSON != nil {
-		_, _ = a.Store.DB.Exec(`UPDATE users SET allow_show_json = ? WHERE id = ?`, boolToInt(*req.AllowShowJSON), uid)
+		if _, err := a.Store.DB.Exec(`UPDATE users SET allow_show_json = ? WHERE id = ?`, boolToInt(*req.AllowShowJSON), uid); err != nil {
+			a.handleServiceErr(w, err)
+			return
+		}
 		changes = append(changes, fmt.Sprintf("allow_show_json=%v", *req.AllowShowJSON))
 	}
 
 	if req.AllowManualJSON != nil {
-		_, _ = a.Store.DB.Exec(`UPDATE users SET allow_manual_json = ? WHERE id = ?`, boolToInt(*req.AllowManualJSON), uid)
+		if _, err := a.Store.DB.Exec(`UPDATE users SET allow_manual_json = ? WHERE id = ?`, boolToInt(*req.AllowManualJSON), uid); err != nil {
+			a.handleServiceErr(w, err)
+			return
+		}
 		if !*req.AllowManualJSON {
 			_, _ = a.Store.DB.Exec(`UPDATE user_instances SET manual_mode = 0 WHERE user_id = ?`, uid)
 		}
@@ -364,10 +370,23 @@ func (a *App) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = a.Discord.UnbindDiscord(r.Context(), uid)
-	a.Images.CleanupAllUserImages(uid)
+	// 先查詢圖片檔名並刪除資料庫列，成功後再清理磁碟圖檔，避免刪除失敗留下孤兒紀錄
+	var imgFiles []string
+	if rows, rerr := a.Store.DB.Query(`SELECT filename FROM user_images WHERE user_id = ?`, uid); rerr == nil {
+		for rows.Next() {
+			var fn string
+			if rows.Scan(&fn) == nil && fn != "" {
+				imgFiles = append(imgFiles, fn)
+			}
+		}
+		_ = rows.Close()
+	}
 	if _, err := a.Store.DB.Exec(`DELETE FROM users WHERE id = ?`, uid); err != nil {
 		a.handleServiceErr(w, err)
 		return
+	}
+	for _, fn := range imgFiles {
+		_ = os.Remove(filepath.Join(a.Cfg.Env.UploadDir, fn))
 	}
 
 	admin := middleware.GetUser(r.Context())

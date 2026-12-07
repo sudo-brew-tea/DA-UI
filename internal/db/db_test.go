@@ -6,7 +6,9 @@ package db
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestOpenSchemaVersionAndDowngradeGuard(t *testing.T) {
@@ -155,5 +157,27 @@ func TestSchemaMigrationV1ToV2AddsDiscordProfileColumns(t *testing.T) {
 		FROM discord_bindings LIMIT 1`).Scan(&banner, &accent, &flags, &deco, &clan)
 	if err != nil && err != sql.ErrNoRows {
 		t.Fatalf("expected migrated columns to be selectable, got: %v", err)
+	}
+}
+
+func TestLogAuditRuneTruncationPreservesUTF8(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer store.Close()
+
+	longZH := strings.Repeat("測試", 300) // 600 runes, 1800 bytes
+	store.LogAudit(1, "admin", "test.audit", "target", longZH, "127.0.0.1")
+
+	logs, err := store.ListAuditLogs(5)
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("ListAuditLogs failed: len=%d err=%v", len(logs), err)
+	}
+	if !utf8.ValidString(logs[0].Detail) {
+		t.Fatalf("truncated audit detail is not valid UTF-8")
+	}
+	if gotRunes := len([]rune(logs[0].Detail)); gotRunes != 500 {
+		t.Fatalf("expected truncated audit detail of 500 runes, got %d", gotRunes)
 	}
 }

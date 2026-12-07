@@ -17,7 +17,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
-ARG APP_VERSION="DA-UI 0.7.0 (2026-12-07)"
+ARG APP_VERSION="DA-UI 0.7.1 (2026-12-07)"
 ARG TARGETOS
 ARG TARGETARCH
 RUN go mod tidy \

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* DA-UI v0.7.0 Zero-CDN Pure CSS Design System */
+/* DA-UI v0.7.1 Zero-CDN Pure CSS Design System */
 :root {
   --bg: #0b0f19;
   --bg-deep: #060911;
@@ -123,7 +123,7 @@ html, body {
 }
 .topbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lang-sel {
-  width: auto !important; padding: 5px 8px; font-size: 12px; border-radius: 7px;
+  width: auto !important; padding: 5px 8px !important; font-size: 12px !important; border-radius: 7px;
   background: #1f2937; border: 1px solid #374151; color: var(--text);
 }
 .mode-btn {

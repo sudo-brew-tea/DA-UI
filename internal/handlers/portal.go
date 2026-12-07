@@ -18,6 +18,14 @@ import (
 	"github.com/sudo-brew-tea/DA-UI/internal/services"
 )
 
+var dummyPasswordHash string
+
+func init() {
+	if h, err := crypto.HashPassword("daui-timing-equalization-dummy"); err == nil {
+		dummyPasswordHash = h
+	}
+}
+
 func (a *App) registerPortalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health", a.handleHealth)
 	mux.HandleFunc("GET /{$}", a.handleRootPortal)
@@ -39,16 +47,21 @@ func (a *App) registerPortalRoutes(mux *http.ServeMux) {
 func (a *App) safeStaticHandler(rootDir string) http.Handler {
 	fs := http.FileServer(http.Dir(rootDir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		clean := filepath.Clean("/" + r.URL.Path)
-		if strings.Contains(clean, "..") || strings.HasPrefix(filepath.Base(clean), ".") {
+		clean := filepath.ToSlash(filepath.Clean("/" + strings.ReplaceAll(r.URL.Path, "\\", "/")))
+		lower := strings.ToLower(clean)
+		// 嚴禁目錄遍歷、點開頭隱藏檔、直接讀取 .html 或探測大後臺 /static/admin/
+		if clean == "/" || strings.Contains(clean, "..") || strings.HasPrefix(filepath.Base(clean), ".") ||
+			strings.HasSuffix(lower, ".html") || lower == "/admin" || strings.HasPrefix(lower, "/admin/") {
 			middleware.WriteError(w, http.StatusNotFound, "Not Found")
 			return
 		}
-		if strings.HasSuffix(clean, ".html") {
-			w.Header().Set("Cache-Control", "no-cache")
-		} else {
-			w.Header().Set("Cache-Control", "public, max-age=3600")
+		full := filepath.Join(rootDir, filepath.FromSlash(clean))
+		info, err := os.Stat(full)
+		if err != nil || info.IsDir() {
+			middleware.WriteError(w, http.StatusNotFound, "Not Found")
+			return
 		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
 		fs.ServeHTTP(w, r)
 	})
 }
@@ -79,9 +92,24 @@ func (a *App) handlePublicAppPage(w http.ResponseWriter, r *http.Request) {
 	a.serveWebFile(w, r, "public_app/index.html")
 }
 
-// ServeAdminPage 供主程式動態密徑分發器呼叫。
+// ServeAdminPage 供主程式動態密徑分發器呼叫（自動將大後臺腳本路徑重寫至隱藏密徑下）。
 func (a *App) ServeAdminPage(w http.ResponseWriter, r *http.Request) {
-	a.serveWebFile(w, r, "admin/index.html")
+	full := filepath.Join(a.Cfg.Env.WebDir, "admin", "index.html")
+	raw, err := os.ReadFile(full)
+	if err != nil {
+		middleware.WriteError(w, http.StatusNotFound, "前端介面檔案尚未部署：admin/index.html")
+		return
+	}
+	adminJS := a.Cfg.AdminPath() + "/app.js"
+	html := strings.Replace(string(raw), `"/static/admin/app.js"`, `"`+adminJS+`"`, 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write([]byte(html))
+}
+
+// ServeAdminJS 僅透過大後臺隱藏密徑提供 admin/app.js，避免由 /static/ 洩漏大後臺結構。
+func (a *App) ServeAdminJS(w http.ResponseWriter, r *http.Request) {
+	a.serveWebFile(w, r, "admin/app.js")
 }
 
 // ServePNG 提供本地標準 PNG 圖床（亦供方案 B /activity/assets/png/ 共用）。
@@ -290,7 +318,14 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	u, err := a.Store.GetUserByUsername(username)
-	if err != nil || !u.IsActive || !crypto.VerifyPassword(password, u.PasswordHash) {
+	if err != nil || !u.IsActive {
+		if dummyPasswordHash != "" {
+			_ = crypto.VerifyPassword(password, dummyPasswordHash)
+		}
+		middleware.WriteError(w, http.StatusUnauthorized, "帳號或密碼錯誤，或該帳號已停用")
+		return
+	}
+	if !crypto.VerifyPassword(password, u.PasswordHash) {
 		middleware.WriteError(w, http.StatusUnauthorized, "帳號或密碼錯誤，或該帳號已停用")
 		return
 	}
@@ -300,7 +335,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 若帳號啟用 TOTP 2FA，強制驗證 6 位數動態碼
+	// 若帳號啟用 TOTP 2FA，強制驗證 6 位數動態碼（防同窗口重放）
 	if u.TOTPEnabled {
 		code := strings.TrimSpace(req.TOTPCode)
 		if code == "" {
@@ -311,9 +346,9 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sec, derr := a.Crypto.Decrypt(u.TOTPSecretEnc)
-		if derr != nil || !crypto.VerifyTOTP(sec, code, time.Now()) {
+		if derr != nil || !a.verifyAndConsumeTOTP(u.ID, sec, code) {
 			middleware.WriteJSON(w, http.StatusUnauthorized, map[string]any{
-				"detail":       "兩步驟驗證碼 (2FA) 錯誤或已過期",
+				"detail":       "兩步驟驗證碼 (2FA) 錯誤、已過期或已使用",
 				"require_totp": true,
 			})
 			return

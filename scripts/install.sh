@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 DA-UI Contributors
 #
-# DA-UI v0.7.0 (2026-12-07) 一鍵互動安裝與版本管理引導器
+# DA-UI v0.7.1 (2026-12-07) 一鍵互動安裝與版本管理引導器
 # 用法（最新）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh)
-# 用法（指定版本，最低 v0.6.1）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.7.0
+# 用法（指定版本，最低 v0.6.1）：bash <(curl -Ls https://raw.githubusercontent.com/sudo-brew-tea/DA-UI/main/scripts/install.sh) v0.7.1
 
 set -euo pipefail
 
 # ======================== 【倉庫來源預設區】 ========================
-APP_VERSION="DA-UI 0.7.0 (2026-12-07)"
+APP_VERSION="DA-UI 0.7.1 (2026-12-07)"
 MIN_TARGET_VERSION="0.6.1"
 GITHUB_URL="https://github.com/sudo-brew-tea/DA-UI"
 GHCR_IMAGE_REPO="ghcr.io/sudo-brew-tea/da-ui"
