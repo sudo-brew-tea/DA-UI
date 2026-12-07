@@ -15,4 +15,7 @@ web/activity/discord-sdk.min.js
 *.tmp
 bin/
 dist/
+# 本地私有開發技術文檔（嚴禁推送至公開 GitHub 倉庫）
+docs/DEV_CONTEXT.md
+docs/internal/
 
